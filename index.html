@@ -13050,7 +13050,7 @@ var ye = 19600,
     }
     return e;
   })(),
-  pa = e => We.find(a => a.id === e) ?? We[3];
+  pa = e => pa.cache?.[e] ?? ((pa.cache ??= {})[e] = We.find(a => a.id === e) ?? We[3]);
 function xs(e, a) {
   for (let i of We) {
     let o = i.rect;
@@ -15545,7 +15545,7 @@ var qt = Jv(),
   Kl = 280,
   ho = new Map();
 for (let [key, list] of [["trees", qt.trees], ["rocks", qt.rocks], ["bushes", qt.bushes], ["grass", qt.grass], ["patches", qt.patches]]) for (let e of list) {
-  let a = `${Math.floor(e.x / Kl)},${Math.floor(e.y / Kl)}`,
+  let a = (Math.floor(e.x / Kl) + 64) * 256 + Math.floor(e.y / Kl) + 64,
     t = ho.get(a) ?? {
       trees: [],
       rocks: [],
@@ -15556,20 +15556,20 @@ for (let [key, list] of [["trees", qt.trees], ["rocks", qt.rocks], ["bushes", qt
   t[key].push(e), ho.set(a, t);
 }
 function Kg(e, a) {
+  /* Cache da ultima celula: colisao de animal/bala/jogador chama
+     isso varias vezes por frame na mesma area; montar arrays e
+     chaves de texto toda vez era lixo pro coletor do celular. */
   let t = Math.floor(e / Kl),
     n = Math.floor(a / Kl),
-    i = [],
-    o = [],
-    b = [];
+    ck = (t + 64) * 256 + n + 64;
+  if (Kg.ck === ck) return Kg.out;
+  let i = [], o = [], b = [];
   for (let r = -1; r <= 1; r++) for (let c = -1; c <= 1; c++) {
-    let d = ho.get(`${t + r},${n + c}`);
+    let d = ho.get((t + r + 64) * 256 + n + c + 64);
     if (d) i.push(...d.trees), o.push(...d.rocks), b.push(...d.bushes);
   }
-  return {
-    trees: i,
-    rocks: o,
-    bushes: b
-  };
+  Kg.ck = ck, Kg.out = { trees: i, rocks: o, bushes: b };
+  return Kg.out;
 }
 function Vd(q, te, C, R) {
   let out = {
@@ -15583,10 +15583,13 @@ function Vd(q, te, C, R) {
     x1 = Math.floor((C + 470) / Kl),
     y0 = Math.floor((te - 470) / Kl),
     y1 = Math.floor((R + 470) / Kl);
+  let ck = ((x0 + 64) * 256 + y0 + 64) * 100000 + (x1 - x0) * 100 + (y1 - y0);
+  if (Vd.ck === ck) return Vd.out;
   for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
-    let d = ho.get(`${cx},${cy}`);
+    let d = ho.get((cx + 64) * 256 + cy + 64);
     if (d) out.trees.push(...d.trees), out.rocks.push(...d.rocks), out.bushes.push(...d.bushes), out.grass.push(...d.grass), out.patches.push(...d.patches);
   }
+  Vd.ck = ck, Vd.out = out;
   return out;
 }
 var $v = 1;
@@ -15851,8 +15854,11 @@ function Ig() {
       }]), window.setTimeout(() => tf(u => u.filter(b => b.id !== f)), 3400);
     }, []),
     ge = le(() => {
-      let l = X.current;
-      l.dirty = !1, l.save.pos = { x: Math.round(l.px), y: Math.round(l.py), hp: Math.round(l.hp), stamina: Math.round(l.stamina), playing: Ta.current === "playing", at: Date.now() }, l.save.horses = l.horses.filter(s => s.state !== "wild").slice(0, 1).map(s => ({
+      let l = X.current,
+        posNova = { x: Math.round(l.px), y: Math.round(l.py), hp: Math.round(l.hp), stamina: Math.round(l.stamina), playing: Ta.current === "playing", at: Date.now() },
+        posVelha = l.save.pos;
+      if (!l.dirty && posVelha && Math.abs(posVelha.x - posNova.x) < 24 && Math.abs(posVelha.y - posNova.y) < 24 && posVelha.hp === posNova.hp && posVelha.playing === posNova.playing && Date.now() - (posVelha.at || 0) < 30000) return;
+      l.dirty = !1, l.save.pos = posNova, l.save.horses = l.horses.filter(s => s.state !== "wild").slice(0, 1).map(s => ({
         breed: s.breed.id,
         name: s.name,
         saddleTier: s.saddleTier,
@@ -16701,23 +16707,7 @@ function Ig() {
           R = f + z.r * 0.8;
         if (C > 0.01 && C < R) u = z.x + q / C * R, b = z.y + te / C * R;
       }
-      let _ = [{
-        x: Yl.x,
-        y: Yl.y + 10,
-        hw: 88,
-        hh: 62
-      }, {
-        x: Vl.x,
-        y: Vl.y + 10,
-        hw: 88,
-        hh: 62
-      }, {
-        x: Gl.x,
-        y: Gl.y,
-        hw: 62,
-        hh: 44
-      }];
-      for (let z of _) {
+      for (let z of nt.predios || (nt.predios = [{ x: Yl.x, y: Yl.y + 10, hw: 88, hh: 62 }, { x: Vl.x, y: Vl.y + 10, hw: 88, hh: 62 }, { x: Gl.x, y: Gl.y, hw: 62, hh: 44 }])) {
         let q = u - z.x,
           te = b - z.y;
         if (Math.abs(q) < z.hw + f && Math.abs(te) < z.hh + f) if (Math.abs(q) / z.hw > Math.abs(te) / z.hh) u = z.x + Math.sign(q || 1) * (z.hw + f);else b = z.y + Math.sign(te || 1) * (z.hh + f);
@@ -16884,12 +16874,34 @@ function Ig() {
             h.tx = Math.max(rect.x + 130, Math.min(rect.x + rect.w - 130, h.homeX + Math.cos(ang) * rad)), h.ty = Math.max(rect.y + 130, Math.min(rect.y + rect.h - 130, h.homeY + Math.sin(ang) * rad)), [h.tx, h.ty] = Ms(h.tx, h.ty, 90);
           }
         }
+        /* Perto de algum cacador (anfitriao ou convidado): so esses
+           precisam de IA completa todo frame, separacao e colisao
+           entre si. O resto do mapa (centenas de bichos) roda em
+           rodizio de 3 frames com dt triplo — passeio/pasto longe
+           nao muda nada visivel e o celular respira. */
+        s.frameN = (s.frameN || 0) + 1;
+        let nearPts = [{ x: s.px, y: s.py }];
+        if (mpIsHost()) for (let pp of mpEnsure().players.values()) if (pp.x !== void 0) nearPts.push({ x: pp.tx ?? pp.x, y: pp.ty ?? pp.y });
+        let nearList = [];
+        for (let v of s.animals) {
+          v._near = !1;
+          for (let pt of nearPts) {
+            let ddx = v.x - pt.x, ddy = v.y - pt.y;
+            if (ddx * ddx + ddy * ddy < 1900 * 1900) { v._near = !0; break; }
+          }
+          if (v._near) nearList.push(v);
+        }
         for (let v of s.animals) {
           if (v.state === "dead") {
             v.deathT -= l;
             continue;
           }
           v.hitFlash = Math.max(0, v.hitFlash - l), v.attackCd = Math.max(0, v.attackCd - l), v.lunge = Math.max(0, v.lunge - l), v.alert = Math.max(0, v.alert - l), v.scatterT = Math.max(0, (v.scatterT || 0) - l);
+          let adt = l;
+          if (!v._near && v.state !== "chase" && v.state !== "flee" && v.alert <= 0) {
+            if ((s.frameN + (v.seed | 0)) % 3 !== 0) continue;
+            adt = l * 3;
+          }
           let tp = mpThreat(v, _, z),
             G = tp.x - v.x,
             N = tp.y - v.y,
@@ -16945,7 +16957,7 @@ function Ig() {
             if (gd > 30) v.state = "wander", ce = (gx - v.x) / gd, de = (gy - v.y) / gd, _e = gd > 650 ? Q.fleeSpeed * 0.5 : gd > 300 ? Math.max(Q.wanderSpeed * 1.9, Q.fleeSpeed * 0.38) : Q.wanderSpeed * (gd > 150 ? 1.35 : 1);
             else v.state = "graze";
           } else {
-            v.timer -= l;
+            v.timer -= adt;
             let Z = Math.hypot(v.tx - v.x, v.ty - v.y);
             if (v.timer <= 0 || Z < 24) if (v.timer = 2.5 + Math.random() * 4, Math.hypot(v.x - v.homeX, v.y - v.homeY) > Xg(Q) * 1.2) v.state = "wander", v.timer = 7, [v.tx, v.ty] = Ms(v.homeX + (Math.random() - 0.5) * 120, v.homeY + (Math.random() - 0.5) * 120, Q.size + 40);else if (Math.random() < 0.42) v.state = "graze", v.tx = v.x, v.ty = v.y;else {
               v.state = "wander";
@@ -16955,7 +16967,7 @@ function Ig() {
             }
             if (v.state === "wander" && Z > 8) ce = (v.tx - v.x) / Z, de = (v.ty - v.y) / Z, _e = Q.wanderSpeed;
           }
-          if (H < 1700) for (let Z of s.animals) {
+          if (H < 1700) for (let Z of nearList) {
             if (Z === v || Z.state === "dead") continue;
             let be = v.x - Z.x,
               Oe = v.y - Z.y,
@@ -16981,23 +16993,23 @@ function Ig() {
           if (m > 0.01) ce /= m, de /= m;
           let j = _e;
           if (H < 1700 && Dt(v.x, v.y)) j *= 0.6;
-          let K = Math.min(1, l * (v.state === "chase" || v.state === "flee" ? 5.5 : 3));
+          let K = Math.min(1, adt * (v.state === "chase" || v.state === "flee" ? 5.5 : 3));
           v.vx += (ce * j - v.vx) * K, v.vy += (de * j - v.vy) * K;
-          let [re, ne] = H < 1700 ? nt(v.x + v.vx * l, v.y + v.vy * l, Q.size * 0.8) : [Math.max(40, Math.min(ye - 40, v.x + v.vx * l)), Math.max(40, Math.min(ye - 40, v.y + v.vy * l))];
+          let [re, ne] = H < 1700 ? nt(v.x + v.vx * adt, v.y + v.vy * adt, Q.size * 0.8) : [Math.max(40, Math.min(ye - 40, v.x + v.vx * adt)), Math.max(40, Math.min(ye - 40, v.y + v.vy * adt))];
           v.x = re, v.y = ne, ws(v);
           let W = Math.hypot(v.vx, v.vy);
           if (W > 12) {
             let be = Math.atan2(v.vy, v.vx) - v.angle;
             while (be > Math.PI) be -= Math.PI * 2;
             while (be < -Math.PI) be += Math.PI * 2;
-            v.angle += be * Math.min(1, l * 7), v.gait += W * l * 0.055;
+            v.angle += be * Math.min(1, adt * 7), v.gait += W * adt * 0.055;
           }
         }
-        for (let v = 0; v < 2; v++) for (let G = 0; G < s.animals.length; G++) {
-          let N = s.animals[G];
-          if (N.state === "dead" || Math.abs(N.x - s.px) > 1700 || Math.abs(N.y - s.py) > 1700) continue;
-          for (let H = G + 1; H < s.animals.length; H++) {
-            let Q = s.animals[H];
+        for (let v = 0; v < 2; v++) for (let G = 0; G < nearList.length; G++) {
+          let N = nearList[G];
+          if (N.state === "dead") continue;
+          for (let H = G + 1; H < nearList.length; H++) {
+            let Q = nearList[H];
             if (Q.state === "dead") continue;
             let ce = Zg(N.sp, Q.sp, N.herd && N.herd === Q.herd),
               de = Q.x - N.x,
@@ -17016,7 +17028,7 @@ function Ig() {
             Q.x = ne, Q.y = W, ws(N), ws(Q);
           }
         }
-        if (u) for (let v = 0; v < 2; v++) for (let G of s.animals) {
+        if (u) for (let v = 0; v < 2; v++) for (let G of nearList) {
           if (G.state === "dead" || G.sp.damage <= 0) continue;
           let N = G.sp.size + ys + 14,
             H = s.px - G.x,
@@ -17039,7 +17051,7 @@ function Ig() {
         if (u || mpIsHost()) {
           if (s.spawnT -= l, s.spawnT <= 0) s.spawnT = 3.5, nf(), cavalosSincronizar();
         }
-        s.animals = s.animals.filter(v => v.state !== "dead" || v.deathT > 0);
+        if (s.animals.some(v => v.state === "dead" && v.deathT <= 0)) s.animals = s.animals.filter(v => v.state !== "dead" || v.deathT > 0);
       }
       if (u || b) for (let C of s.horses) {
         if (C.state === "mounted") continue;
@@ -17322,27 +17334,31 @@ function Ig() {
         let K = ne => 95 * Math.sin(ne / 330 + m.x1 * 0.01) + 55 * Math.sin(ne / 171 + m.y1 * 0.013);
         if (m.vertical) {
           if (m.x1 < q - 250 - 160 || m.x1 > C + 250 + 160 || m.y2 < te || m.y1 > R) continue;
-          let ne = l.createLinearGradient(m.x1 - 250, 0, m.x1 + 250, 0);
+          let ne = l.createLinearGradient(m.x1 - 250, 0, m.x1 + 250, 0),
+            yA = Math.max(m.y1 - 60, te - 320), yB = Math.min(m.y2 + 60, R + 320);
           ne.addColorStop(0, m.a.ground), ne.addColorStop(1, m.b.ground), l.fillStyle = ne, l.beginPath();
-          for (let W = m.y1 - 60; W <= m.y2 + 60; W += 60) {
+          for (let W = yA; W <= yB; W += 60) {
             let Z = m.x1 - 250 + K(W);
-            if (W === m.y1 - 60) l.moveTo(Z, W);else l.lineTo(Z, W);
+            if (W === yA) l.moveTo(Z, W);else l.lineTo(Z, W);
           }
-          for (let W = m.y2 + 60; W >= m.y1 - 60; W -= 60) l.lineTo(m.x1 + 250 + K(W), W);
+          for (let W = yB; W >= yA; W -= 60) l.lineTo(m.x1 + 250 + K(W), W);
           l.closePath(), l.fill();
         } else {
           if (m.y1 < te - 250 - 160 || m.y1 > R + 250 + 160 || m.x2 < q || m.x1 > C) continue;
-          let ne = l.createLinearGradient(0, m.y1 - 250, 0, m.y1 + 250);
+          let ne = l.createLinearGradient(0, m.y1 - 250, 0, m.y1 + 250),
+            xA = Math.max(m.x1 - 60, q - 320), xB = Math.min(m.x2 + 60, C + 320);
           ne.addColorStop(0, m.a.ground), ne.addColorStop(1, m.b.ground), l.fillStyle = ne, l.beginPath();
-          for (let W = m.x1 - 60; W <= m.x2 + 60; W += 60) {
+          for (let W = xA; W <= xB; W += 60) {
             let Z = m.y1 - 250 + K(W);
-            if (W === m.x1 - 60) l.moveTo(W, Z);else l.lineTo(W, Z);
+            if (W === xA) l.moveTo(W, Z);else l.lineTo(W, Z);
           }
-          for (let W = m.x2 + 60; W >= m.x1 - 60; W -= 60) l.lineTo(W, m.y1 + 250 + K(W));
+          for (let W = xB; W >= xA; W -= 60) l.lineTo(W, m.y1 + 250 + K(W));
           l.closePath(), l.fill();
         }
-        let re = m.vertical ? m.y2 - m.y1 : m.x2 - m.x1;
-        for (let ne = 40; ne < re; ne += 95) {
+        let re = m.vertical ? m.y2 - m.y1 : m.x2 - m.x1,
+          ne0 = Math.max(40, Math.floor(((m.vertical ? te - m.y1 : q - m.x1) - 260) / 95) * 95 + 40),
+          ne1 = Math.min(re, (m.vertical ? R - m.y1 : C - m.x1) + 260);
+        for (let ne = ne0; ne < ne1; ne += 95) {
           let W = Math.sin((m.x1 + m.y1 + ne) * 12.9898) * 43758.5453,
             Z = W - Math.floor(W),
             be = K((m.vertical ? m.y1 : m.x1) + ne) + (Z - 0.5) * 380,
@@ -17365,6 +17381,8 @@ function Ig() {
       }
       l.lineCap = "round", l.lineJoin = "round";
       for (let m of As) {
+        if (!m.bb) m.bb = [Math.min(...m.points.map(pt => pt[0])), Math.min(...m.points.map(pt => pt[1])), Math.max(...m.points.map(pt => pt[0])), Math.max(...m.points.map(pt => pt[1]))];
+        if (m.bb[2] < q - m.width || m.bb[0] > C + m.width || m.bb[3] < te - m.width || m.bb[1] > R + m.width) continue;
         let j = (K, re) => {
           l.strokeStyle = re, l.lineWidth = K, l.beginPath(), m.points.forEach(([ne, W], Z) => {
             if (Z === 0) l.moveTo(ne, W);else l.lineTo(ne, W);
@@ -17381,12 +17399,15 @@ function Ig() {
           l.beginPath(), l.ellipse(K, re, 34, 5, 0, 0, Math.PI * 2), l.fill();
         }
       }
-      l.fillStyle = "#97804f", l.beginPath(), l.arc(L.x, L.y, L.r, 0, Math.PI * 2), l.fill(), l.fillStyle = "rgba(138,111,77,0.85)", l.beginPath(), l.arc(L.x, L.y, L.r * 0.78, 0, Math.PI * 2), l.fill(), l.strokeStyle = "rgba(155,226,155,0.5)", l.lineWidth = 3, l.setLineDash([12, 12]), l.beginPath(), l.arc(L.x, L.y, L.r, 0, Math.PI * 2), l.stroke(), l.setLineDash([]), l.fillStyle = "rgba(151,128,79,0.55)", l.fillRect(L.x - 34, L.y - L.r - 340, 68, 360), l.strokeStyle = "rgba(150,190,96,0.5)", l.lineWidth = 2;
+      let campVis = v(L.x, L.y, L.r + 460);
+      if (campVis) l.fillStyle = "#97804f", l.beginPath(), l.arc(L.x, L.y, L.r, 0, Math.PI * 2), l.fill(), l.fillStyle = "rgba(138,111,77,0.85)", l.beginPath(), l.arc(L.x, L.y, L.r * 0.78, 0, Math.PI * 2), l.fill(), l.strokeStyle = "rgba(155,226,155,0.5)", l.lineWidth = 3, l.setLineDash([12, 12]), l.beginPath(), l.arc(L.x, L.y, L.r, 0, Math.PI * 2), l.stroke(), l.setLineDash([]), l.fillStyle = "rgba(151,128,79,0.55)", l.fillRect(L.x - 34, L.y - L.r - 340, 68, 360);
+      l.strokeStyle = "rgba(150,190,96,0.5)", l.lineWidth = 2, l.beginPath();
       for (let m of vd.grass) {
         if (!v(m.x, m.y, 12)) continue;
         let j = Math.sin(u.time * 1.6 + m.x * 0.05) * 2;
-        l.beginPath(), l.moveTo(m.x, m.y), l.lineTo(m.x - 4 * m.s + j, m.y - 9 * m.s), l.moveTo(m.x + 3, m.y), l.lineTo(m.x + 3 + j, m.y - 11 * m.s), l.moveTo(m.x + 6, m.y), l.lineTo(m.x + 10 * m.s + j, m.y - 8 * m.s), l.stroke();
+        l.moveTo(m.x, m.y), l.lineTo(m.x - 4 * m.s + j, m.y - 9 * m.s), l.moveTo(m.x + 3, m.y), l.lineTo(m.x + 3 + j, m.y - 11 * m.s), l.moveTo(m.x + 6, m.y), l.lineTo(m.x + 10 * m.s + j, m.y - 8 * m.s);
       }
+      l.stroke();
       for (let m of vd.rocks) {
         if (!v(m.x, m.y, m.r + 8)) continue;
         l.fillStyle = "rgba(0,0,0,0.22)", l.beginPath(), l.ellipse(m.x + 3, m.y + m.r * 0.5, m.r, m.r * 0.45, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = "#8d9299", l.beginPath(), l.ellipse(m.x, m.y, m.r, m.r * 0.78, 0.4, 0, Math.PI * 2), l.fill(), l.fillStyle = "#a9aeb5", l.beginPath(), l.ellipse(m.x - m.r * 0.25, m.y - m.r * 0.25, m.r * 0.55, m.r * 0.4, 0.4, 0, Math.PI * 2), l.fill();
@@ -17395,6 +17416,7 @@ function Ig() {
         if (!v(m.x, m.y, m.r + 10)) continue;
         l.fillStyle = "rgba(0,0,0,0.18)", l.beginPath(), l.ellipse(m.x + 3, m.y + 6, m.r, m.r * 0.6, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = "#2f5d33", l.beginPath(), l.arc(m.x, m.y, m.r * 0.78, 0, Math.PI * 2), l.fill(), l.fillStyle = "#3d7342", l.beginPath(), l.arc(m.x - m.r * 0.4, m.y - m.r * 0.25, m.r * 0.52, 0, Math.PI * 2), l.fill(), l.beginPath(), l.arc(m.x + m.r * 0.42, m.y - m.r * 0.15, m.r * 0.48, 0, Math.PI * 2), l.fill(), l.fillStyle = "rgba(214,84,74,0.85)", l.beginPath(), l.arc(m.x - m.r * 0.3, m.y - m.r * 0.4, 3, 0, Math.PI * 2), l.fill(), l.beginPath(), l.arc(m.x + m.r * 0.35, m.y + m.r * 0.1, 3, 0, Math.PI * 2), l.fill();
       }
+      if (campVis) {
       l.fillStyle = "#6e5233";
       for (let m = 0; m < 44; m++) {
         let j = m / 44 * Math.PI * 2;
@@ -17415,6 +17437,7 @@ function Ig() {
       l.strokeStyle = "#5a4028", l.lineWidth = 7, l.lineCap = "round", l.beginPath(), l.moveTo(Ee.x - 16, Ee.y + 8), l.lineTo(Ee.x + 16, Ee.y - 6), l.stroke(), l.beginPath(), l.moveTo(Ee.x - 14, Ee.y - 8), l.lineTo(Ee.x + 15, Ee.y + 9), l.stroke();
       for (let [m, j, K] of [[17, 40 + G, "#e8762a"], [11, 30 + G, "#f5a83d"], [6, 19 + G * 0.6, "#ffd76a"]]) l.fillStyle = K, l.beginPath(), l.moveTo(Ee.x - m, Ee.y + 6), l.quadraticCurveTo(Ee.x - m * 0.4, Ee.y - j * 0.55, Ee.x + G * 0.4, Ee.y - j), l.quadraticCurveTo(Ee.x + m * 0.5, Ee.y - j * 0.5, Ee.x + m, Ee.y + 6), l.closePath(), l.fill();
       l.save(), l.translate(L.x + 58, L.y - L.r + 26), l.fillStyle = "#5a4028", l.fillRect(-3, -6, 6, 44), l.fillStyle = "#7a5a3a", l.fillRect(-52, -30, 104, 24), l.fillStyle = "#f3e7cf", l.font = "bold 13px Georgia, serif", l.textAlign = "center", l.fillText("FLORESTA ↑", 0, -14), l.fillStyle = "#2f5d33", l.fillRect(-78, 2, 156, 24), l.fillStyle = "#cdeac0", l.font = "bold 12px Georgia, serif", l.fillText("ZONA SEGURA · SEM TIROS", 0, 18), l.restore();
+      }
       if (clandVisivel() && v(clandPos.x, clandPos.y, 150)) {
         /* Caçador clandestino: sozinho, sem barraca, perto do portão. */
         let bob = Math.sin(u.time * 2.2) * 1.5,
@@ -17446,7 +17469,10 @@ function Ig() {
         if (!v(m.x, m.y, m.r + 16)) continue;
         l.fillStyle = "rgba(0,0,0,0.22)", l.beginPath(), l.ellipse(m.x + 5, m.y + 8, m.r * 0.8, m.r * 0.4, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = "#5a4028", l.beginPath(), l.arc(m.x, m.y, 8, 0, Math.PI * 2), l.fill();
       }
-      let H = u.animals.filter(m => v(m.x, m.y, 90)).sort((m, j) => (m.state === "dead" ? 0 : 1) - (j.state === "dead" ? 0 : 1) || m.y - j.y);
+      let H = cf.vis || (cf.vis = []);
+      H.length = 0;
+      for (let m of u.animals) if (v(m.x, m.y, 90)) H.push(m);
+      H.sort((m, j) => (m.state === "dead" ? 0 : 1) - (j.state === "dead" ? 0 : 1) || m.y - j.y);
       for (let m of H) {
         if (!v(m.x, m.y, 90)) continue;
         if (m.state === "dead") l.globalAlpha = Math.min(1, m.deathT / 2);
@@ -17525,10 +17551,14 @@ function Ig() {
       for (let m of u.floaters) l.font = `bold ${m.size}px system-ui, sans-serif`, l.globalAlpha = Math.min(1, m.life * 1.8), l.fillStyle = "rgba(0,0,0,0.65)", l.fillText(m.text, m.x + 1, m.y + 1), l.fillStyle = m.color, l.fillText(m.text, m.x, m.y);
       l.globalAlpha = 1, l.restore();
       if (!cf.vig || cf.vigKey !== s + "x" + f) {
-        cf.vigKey = s + "x" + f, cf.vig = l.createRadialGradient(s / 2, f / 2, Math.min(s, f) * 0.42, s / 2, f / 2, Math.max(s, f) * 0.75);
-        cf.vig.addColorStop(0, "rgba(8,18,10,0)"), cf.vig.addColorStop(1, "rgba(8,18,10,0.42)");
+        cf.vigKey = s + "x" + f;
+        let vc = document.createElement("canvas");
+        vc.width = Math.max(2, Math.round(s / 2)), vc.height = Math.max(2, Math.round(f / 2));
+        let vg = vc.getContext("2d"), grad = vg.createRadialGradient(vc.width / 2, vc.height / 2, Math.min(vc.width, vc.height) * 0.42, vc.width / 2, vc.height / 2, Math.max(vc.width, vc.height) * 0.75);
+        grad.addColorStop(0, "rgba(8,18,10,0)"), grad.addColorStop(1, "rgba(8,18,10,0.42)"), vg.fillStyle = grad, vg.fillRect(0, 0, vc.width, vc.height);
+        cf.vig = vc;
       }
-      l.fillStyle = cf.vig, l.fillRect(0, 0, s, f);
+      l.drawImage(cf.vig, 0, 0, s, f);
       let de = u.hp > 0 && u.hp < Ja(u.save) * 0.3 && Ta.current === "playing",
         _e = Math.max(u.damageFlash * 0.4, de ? 0.16 + Math.sin(u.time * 5) * 0.07 : 0);
       if (_e > 0.01) {
@@ -17572,11 +17602,28 @@ function Ig() {
         df.bg = bg;
       }
       s.drawImage(df.bg, 0, 0);
-      for (let pass = 0; pass < 2; pass++) for (let _ of f.animals) {
+      /* Bolinhas comuns: um caminho por cor de raridade, em vez de
+         centenas de beginPath/fill separados a cada atualizacao. */
+      let porCor = df.porCor || (df.porCor = new Map());
+      porCor.clear();
+      for (let _ of f.animals) {
+        if (_.state === "dead" || ca[_.sp.rarity] >= 3) continue;
+        let cor = fo(_.sp), arr = porCor.get(cor);
+        if (!arr) arr = [], porCor.set(cor, arr);
+        arr.push(_);
+      }
+      for (let [cor, arr] of porCor) {
+        s.fillStyle = cor, s.beginPath();
+        for (let _ of arr) {
+          let q = _.sp.behavior === "prey" ? 2.1 : 2.5;
+          s.moveTo(_.x * b + q, _.y * b), s.arc(_.x * b, _.y * b, q, 0, Math.PI * 2);
+        }
+        s.fill();
+      }
+      for (let _ of f.animals) {
         if (_.state === "dead") continue;
         let z = ca[_.sp.rarity];
-        if (pass === 0 && z >= 3) continue;
-        if (pass === 1 && z < 3 && _.state !== "chase") continue;
+        if (z < 3 && _.state !== "chase") continue;
         let q = z >= 5 ? 4.2 : z === 4 ? 3.7 : z === 3 ? 3 : _.sp.behavior === "prey" ? 2.1 : 2.5,
           te = _.x * b,
           C = _.y * b;
@@ -17585,8 +17632,7 @@ function Ig() {
           s.strokeStyle = z >= 5 ? "#00e5ff" : "#ffd76a", s.lineWidth = 1.8, s.beginPath(), s.arc(te, C, q + R, 0, Math.PI * 2), s.stroke();
         }
         if (_.state === "chase") s.strokeStyle = "#ff3b2f", s.lineWidth = 1.8, s.beginPath(), s.arc(te, C, q + 2.2, 0, Math.PI * 2), s.stroke();
-        s.fillStyle = fo(_.sp), s.beginPath(), s.arc(te, C, q, 0, Math.PI * 2), s.fill();
-        if (z >= 3) s.strokeStyle = "rgba(10,20,12,0.75)", s.lineWidth = 1, s.stroke();
+        if (z >= 3) s.fillStyle = fo(_.sp), s.beginPath(), s.arc(te, C, q, 0, Math.PI * 2), s.fill(), s.strokeStyle = "rgba(10,20,12,0.75)", s.lineWidth = 1, s.stroke();
       }
       if (clandVisivel()) {
         let cx = clandPos.x * b,
@@ -17791,7 +17837,7 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 5,
+  let mpVersao = 6,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
@@ -18054,10 +18100,20 @@ function Ig() {
         pts = [{
           x: s.px,
           y: s.py
-        }, ...[...m.players.values()].filter(p => p.x !== void 0)],
+        }, ...[...m.players.values()].filter(p => p.x !== void 0).map(p => ({
+          x: p.tx ?? p.x,
+          y: p.ty ?? p.y
+        }))],
         out = [];
       for (let a of s.animals) {
-        if (nearOnly && !pts.some(pt => Math.hypot(a.x - pt.x, a.y - pt.y) <= 1400)) continue;
+        /* Perto pela posicao real (tx/ty), nao pelo desenho suavizado
+           atrasado: senao o bicho do lado do convidado saia da lista
+           e so voltava no far de 6s (parado/teleportando). Quem ta
+           atacando/fugindo entra de mais longe ainda. */
+        if (nearOnly) {
+          let lim = a.state === "chase" || a.state === "flee" ? 2300 : 1600;
+          if (!pts.some(pt => Math.hypot(a.x - pt.x, a.y - pt.y) <= lim)) continue;
+        }
         if (nearOnly) {
           let e = [a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), Math.round(a.angle * 50), Math.ceil(a.hp), mpStateNames.indexOf(a.state), Math.round(a.vx), Math.round(a.vy), a.herd ? 1 : 0, Math.round(a.deathT * 10)];
           while (e.length > 9 && !e[e.length - 1]) e.pop();
@@ -18179,7 +18235,7 @@ function Ig() {
         if (estado === "dead") {
           /* Morte confirmada pelo anfitriao: encerra a previsao e
              o reenvio de acerto nesse bicho. */
-          a.predDead = !1, a.hp = Math.min(hp, 0), a.state = "dead", a.deathT = deathT / 10;
+          a.predDead = !1, a.hp = Math.min(hp, 0), a.state = "dead", a.deathT = deathT / 10, a.pvx = 0, a.pvy = 0;
           let m = mpEnsure();
           if (m.pendingHits) for (let [cid, pend] of m.pendingHits) if (pend.animalId === id) m.pendingHits.delete(cid);
         } else if (a.predDead && now < (a.predDeadUntil || 0)) {
@@ -18193,9 +18249,9 @@ function Ig() {
              dentro da janela do golpe, vale a menor. */
           a.hp = hp > a.hp && now < (a.predHpUntil || 0) ? a.hp : hp;
         }
-        a.vx = vx, a.vy = vy, a.herd = herd ? 1 : 0;
+        a.svx = vx, a.svy = vy, a.herd = herd ? 1 : 0;
         a._snapAt = now;
-        if (Math.hypot(a.x - x, a.y - y) > 900) a.x = x, a.y = y, a.angle = a.tang, a.buf = [], a.sx = null, a.sy = null;
+        if (Math.hypot(a.x - x, a.y - y) > 900) a.x = x, a.y = y, a.angle = a.tang, a.buf = [], a.sx = null, a.sy = null, a.pvx = 0, a.pvy = 0, a.authX = x, a.authY = y;
         mpPushSnap(a, senderTs, now, x, y, vx, vy, a.tang);
       }
     },
@@ -18238,6 +18294,7 @@ function Ig() {
         if (m.pendingHits.size > 60) m.pendingHits.delete(m.pendingHits.keys().next().value);
       }
       a.hitFlash = 0.14;
+      a.pvx = (a.pvx || 0) + dirX * 110, a.pvy = (a.pvy || 0) + dirY * 110;
       a.hp = Math.max(0, a.hp - dmg);
       a.predHpUntil = agora + 900;
       a.predTx = Math.max(-80, Math.min(80, (a.predTx || 0) + dirX * 36));
@@ -18245,7 +18302,7 @@ function Ig() {
       Aa(a.x, a.y, "#a93226", 4, 90);
       I("hit");
       if (a.hp <= 0 && a.state !== "dead") {
-        a.state = "dead", a.deathT = 7, a.vx = 0, a.vy = 0;
+        a.state = "dead", a.deathT = 7, a.vx = 0, a.vy = 0, a.pvx = 0, a.pvy = 0;
         a.predDead = !0, a.predDeadUntil = agora + 2600;
         Aa(a.x, a.y, "#c9b48a", 12, 90);
       } else if (a.state !== "dead") {
@@ -18267,36 +18324,42 @@ function Ig() {
       }
     },
     mpGuestAnimalsTick = dt => {
+      /* O convidado SIMULA o bicho no aparelho dele entre snapshots,
+         com o mesmo comportamento do anfitriao (presa foge de quem
+         chega perto, agressivo vem atras, resto passeia/pasta), e a
+         posicao oficial do anfitriao so corrige deslizando. Antes o
+         desenho dependia 100% do snapshot: com o relay atrasando ou
+         soltando pacote, a presa ficava congelada (nem fugia) e o
+         agressivo congelava e teleportava quando o pacote chegava.
+         Agora, se o snapshot atrasa, o bicho continua se mexendo do
+         jeito certo; quando ele chega, a correcao e suave, sem pulo.
+         Vida/morte/pele continuam confirmadas pelo anfitriao. */
       let s = X.current,
         playing = Ta.current === "playing",
-        agora = Date.now();
+        agora = Date.now(),
+        inCamp = Ua(s.px, s.py),
+        correndo = !!(s.sprintHeld || s.keys.has("shift"));
       for (let a of s.animals) {
         a.hitFlash = Math.max(0, a.hitFlash - dt);
         if (a.state === "dead") a.deathT -= dt;
         if (a.state !== "dead" && Math.hypot(a.x - s.px, a.y - s.py) > 2200) {
           /* Longe: so acompanha o snapshot (minimapa/mapa), sem
-             interpolar 353 replicas todo frame no celular. */
+             simular nem interpolar centenas de replicas no celular. */
           a.x = a.tx ?? a.x, a.y = a.ty ?? a.y, a.buf = [], a.sx = null, a.sy = null;
+          a.authX = a.x, a.authY = a.y, a.pvx = 0, a.pvy = 0;
           a.predOx = a.predOy = a.predTx = a.predTy = 0;
           continue;
         }
-        let moved = 0;
+        if (a.authX === void 0) a.authX = a.x, a.authY = a.y;
+        if (a.pvx === void 0) a.pvx = a.svx || 0, a.pvy = a.svy || 0;
+        /* Posicao oficial (interpolada entre snapshots). */
         if (a.buf && a.buf.length) {
-          /* Interpolacao entre snapshots pelo relogio do anfitriao
-             (igual ao boneco dos jogadores): snapshot atrasado,
-             perdido ou em rajada nao congela nem teleporta o bicho;
-             se o buffer secar, ele continua na velocidade e freia. */
-          moved = mpSmoothEnt(a, dt, agora);
+          let px = a.x, py = a.y;
+          mpSmoothEnt(a, dt, agora);
+          a.authX = a.x, a.authY = a.y, a.x = px, a.y = py;
         } else {
-          /* Sem snapshot recente (so o far de 6s): desliza pro ponto
-             do minimapa em vez de pular. */
-          let gx = a.tx ?? a.x,
-            gy = a.ty ?? a.y,
-            k = Math.min(1, dt * 2.5),
-            ox = a.x,
-            oy = a.y;
-          a.x += (gx - a.x) * k, a.y += (gy - a.y) * k;
-          moved = Math.hypot(a.x - ox, a.y - oy);
+          let gx = a.tx ?? a.authX, gy = a.ty ?? a.authY, k = Math.min(1, dt * 2.5);
+          a.authX += (gx - a.authX) * k, a.authY += (gy - a.authY) * k;
           if (a.tang !== void 0) {
             let d = a.tang - a.angle;
             while (d > Math.PI) d -= Math.PI * 2;
@@ -18304,24 +18367,90 @@ function Ig() {
             a.angle += d * Math.min(1, dt * 8);
           }
         }
-        if (a.predTx || a.predTy || a.predOx || a.predOy) {
-          /* Empurrao previsto do golpe: o bicho reage na hora no
-             aparelho de quem atirou e o deslocamento some conforme
-             o snapshot do anfitriao assume a posicao real. */
-          let k = Math.min(1, dt * 11), volta = Math.exp(-dt * 2.4);
-          a.predOx = (a.predOx || 0) + ((a.predTx || 0) - (a.predOx || 0)) * k;
-          a.predOy = (a.predOy || 0) + ((a.predTy || 0) - (a.predOy || 0)) * k;
-          a.predTx = (a.predTx || 0) * volta, a.predTy = (a.predTy || 0) * volta;
-          if (a.state !== "dead") a.x += a.predOx, a.y += a.predOy;
+        let stale = agora - (a._snapAt || 0),
+          dx = s.px - a.x, dy = s.py - a.y,
+          d = Math.hypot(dx, dy) || 1,
+          wantX = 0, wantY = 0, rate = 3;
+        if (a.state !== "dead" && playing) {
+          let sp = a.sp, wounded = a.hp < sp.hp,
+            detect = sp.detectRange * (s.crouch ? 0.45 : 1) * (correndo ? 1.3 : 1),
+            aggro = sp.aggroRange * (wounded ? 0.9 : 0.62) * (s.crouch ? 0.6 : 1),
+            mayCharge = !a.herd || herdMayCharge(a, s.px, s.py);
+          if (!inCamp && sp.chaseSpeed > 0 && mayCharge && (a.state === "chase" || (wounded || ca[sp.rarity] >= 3) && d < aggro)) {
+            if (d > 620 && stale < 700) wantX = a.svx || 0, wantY = a.svy || 0;
+            else if (d > sp.size + 34) wantX = dx / d * sp.chaseSpeed * 0.88, wantY = dy / d * sp.chaseSpeed * 0.88;
+            rate = 5.5;
+          } else if (a.state === "flee" || (sp.behavior === "prey" || a.herd && !mayCharge) && !inCamp && (d < detect || agora < (a.predFleeUntil || 0) && d < detect + 190)) {
+            if (d < detect) a.predFleeUntil = agora + 1900;
+            if (d > detect + 260 && stale < 700) wantX = a.svx || 0, wantY = a.svy || 0;
+            else {
+              let away = Math.atan2(a.y - s.py, a.x - s.px) + Math.sin(s.time * 2.6 + a.seed) * 0.3;
+              wantX = Math.cos(away) * sp.fleeSpeed * 0.65, wantY = Math.sin(away) * sp.fleeSpeed * 0.65;
+            }
+            rate = 5.5;
+          } else if (a.state === "wander") {
+            let spd = Math.hypot(a.svx || 0, a.svy || 0);
+            if (spd > 4) {
+              let ang = Math.atan2(a.svy, a.svx) + (stale > 900 ? Math.sin(s.time * 0.35 + a.seed) * 0.55 : 0),
+                w = Math.max(sp.wanderSpeed, Math.min(spd, sp.wanderSpeed * 1.6));
+              wantX = Math.cos(ang) * w, wantY = Math.sin(ang) * w;
+            } else if (stale > 1500) {
+              let ang = a.angle + Math.sin(s.time * 0.3 + a.seed) * 0.8;
+              wantX = Math.cos(ang) * sp.wanderSpeed, wantY = Math.sin(ang) * sp.wanderSpeed;
+            }
+          }
         }
+        let k = Math.min(1, dt * rate);
+        a.pvx += (wantX - a.pvx) * k, a.pvy += (wantY - a.pvy) * k;
+        let ox = a.x, oy = a.y;
+        if (a.state !== "dead") a.x += a.pvx * dt, a.y += a.pvy * dt;
+        else a.pvx = 0, a.pvy = 0;
+        /* Correcao pra posicao oficial: forte com snapshot fresco,
+           fraca com snapshot atrasado (a simulacao local manda), e
+           sempre deslizando — nunca teleporta, salvo erro absurdo
+           (bicho renasceu/migrou do outro lado do mapa). */
+        let errX = a.authX - a.x, errY = a.authY - a.y, err = Math.hypot(errX, errY);
+        if (err > 720) a.x = a.authX, a.y = a.authY;
+        else {
+          let corr = a.state === "dead" ? 3 : stale < 280 ? 9 : stale < 700 ? 4.5 : stale < 1600 ? 0.9 : 0.25,
+            lead = Math.min(0.14, 1 / corr),
+            kk = 1 - Math.exp(-dt * corr);
+          let cx2 = (errX + a.pvx * lead) * kk, cy2 = (errY + a.pvy * lead) * kk,
+            cLen = Math.hypot(cx2, cy2), cMax = Math.max(2.4, dt * 430);
+          if (cLen > cMax) cx2 *= cMax / cLen, cy2 *= cMax / cLen;
+          a.x += cx2, a.y += cy2;
+        }
+        /* Nao entra no acampamento nem sai do mundo na previsao. */
+        let campD = Math.hypot(a.x - L.x, a.y - L.y), campMin = L.r + a.sp.size + 8;
+        if (campD > 0.01 && campD < campMin) a.x = L.x + (a.x - L.x) / campD * campMin, a.y = L.y + (a.y - L.y) / campD * campMin;
+        a.x = Math.max(40, Math.min(ye - 40, a.x)), a.y = Math.max(40, Math.min(ye - 40, a.y));
+        if (a.predTx || a.predTy || a.predOx || a.predOy) {
+          /* Empurrao do golpe: aplica so a variacao do deslocamento,
+             senao ele somava de novo a cada frame e empurrava longe. */
+          let volta = Math.exp(-dt * 2.4), ko = Math.min(1, dt * 11),
+            nox = (a.predOx || 0) + ((a.predTx || 0) - (a.predOx || 0)) * ko,
+            noy = (a.predOy || 0) + ((a.predTy || 0) - (a.predOy || 0)) * ko;
+          if (a.state !== "dead") a.x += nox - (a.predOx || 0), a.y += noy - (a.predOy || 0);
+          a.predOx = nox, a.predOy = noy;
+          a.predTx = (a.predTx || 0) * volta, a.predTy = (a.predTy || 0) * volta;
+        }
+        let moved = Math.hypot(a.x - ox, a.y - oy);
         if (moved > 0.4) a.gait += moved * 0.055;
+        let pvSpd = Math.hypot(a.pvx, a.pvy);
+        if (a.state !== "dead" && pvSpd > 14 && (stale > 280 || a.state === "chase" || a.state === "flee")) {
+          let da = Math.atan2(a.pvy, a.pvx) - a.angle;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          a.angle += da * Math.min(1, dt * 7);
+        }
+        a.vx = a.pvx, a.vy = a.pvy;
         if (playing && a.state !== "dead" && ca[a.sp.rarity] >= 4) {
-          let d = Math.hypot(a.x - s.px, a.y - s.py);
-          if (d < 1050 && !a.announced) a.announced = !0, P(a.sp.rarity === "Mítico" ? "Um ponto ciano pulsa no minimapa… um animal MÍTICO tá por perto!" : `Ponto dourado no minimapa: um ${a.sp.name.toLowerCase()} lendário entrou na área!`, "info"), I("growl");
-          else if (d > 1500) a.announced = !1;
+          let dd = Math.hypot(a.x - s.px, a.y - s.py);
+          if (dd < 1050 && !a.announced) a.announced = !0, P(a.sp.rarity === "Mítico" ? "Um ponto ciano pulsa no minimapa… um animal MÍTICO tá por perto!" : `Ponto dourado no minimapa: um ${a.sp.name.toLowerCase()} lendário entrou na área!`, "info"), I("growl");
+          else if (dd > 1500) a.announced = !1;
         }
       }
-      s.animals = s.animals.filter(a => a.state !== "dead" || a.deathT > 0);
+      if (s.animals.some(a => a.state === "dead" && a.deathT <= 0)) s.animals = s.animals.filter(a => a.state !== "dead" || a.deathT > 0);
       if (playing && gn.current === null && !Ua(s.px, s.py)) for (let a of s.animals) {
         if (a.state === "dead" || a.sp.damage <= 0) continue;
         let N = a.sp.size + ys + 14,
@@ -18785,7 +18914,13 @@ function Ig() {
       for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
       return btoa(bin);
     },
-    mpUnb64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0)),
+    mpUnb64 = text => {
+      let bin = atob(text), out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    },
+    mpEnc = new TextEncoder(),
+    mpDec = new TextDecoder(),
     mpSetRoomKey = async code => {
       /* A chave da sala nasce do codigo com PBKDF2 pesado: quem nao tem
          o codigo nao le nem forja mensagem da sala no servidor publico
@@ -18816,7 +18951,7 @@ function Ig() {
       if (efemero && sock.ws.bufferedAmount > 16384) return !1;
       let id = sock.pkt++ % 65535 + 1,
         head = mpEncStr(topic),
-        body = new TextEncoder().encode(JSON.stringify(envelope)),
+        body = mpEnc.encode(JSON.stringify(envelope)),
         payload = qos ? mpConcat([head, new Uint8Array([id >> 8, id & 255]), body]) : mpConcat([head, body]);
       try {
         return sock.ws.send(mpPacket(qos ? 0x32 : 0x30, payload)), !0;
@@ -18852,7 +18987,7 @@ function Ig() {
             cipher = await crypto.subtle.encrypt({
               name: "AES-GCM",
               iv
-            }, key, new TextEncoder().encode(JSON.stringify(envelope))),
+            }, key, mpEnc.encode(JSON.stringify(envelope))),
             env = {
               e: 1,
               iv: mpB64(iv),
@@ -18901,7 +19036,7 @@ function Ig() {
                 name: "AES-GCM",
                 iv: mpUnb64(env.iv)
               }, net.key, mpUnb64(env.d)),
-              inner = JSON.parse(new TextDecoder().decode(plain));
+              inner = JSON.parse(mpDec.decode(plain));
             if (inner && inner.msg && typeof inner.msg === "object") mpNetRouteInner(topic, inner, sock);
           } catch (e) {}
         })();
@@ -18959,7 +19094,7 @@ function Ig() {
         }
         let env;
         try {
-          env = JSON.parse(new TextDecoder().decode(payload.slice(off)));
+          env = JSON.parse(mpDec.decode(payload.slice(off)));
         } catch (e) {
           return;
         }
@@ -19196,7 +19331,7 @@ function Ig() {
           name: "AES-GCM",
           iv: mpUnb64(env.iv)
         }, net.key, mpUnb64(env.d));
-        inner = JSON.parse(new TextDecoder().decode(plain));
+        inner = JSON.parse(mpDec.decode(plain));
       } catch (e) {
         return;
       }
@@ -19719,7 +19854,12 @@ function Ig() {
          chega em rajada (relay/celular) nao vira pulo: o desenho
          interpola entre snapshots pelo tempo do remetente, um
          pouquinho atras do ao vivo (atraso adapta ao jitter). */
-      if (!e.buf) e.buf = [], e.offs = [], e.jitter = null, e.sx = null, e.sy = null, e.sAim = null, e.sAim2 = null;
+      /* buf pode vir zerado pelo far/teleporte antes do primeiro
+         snapshot: inicializar offs/jitter sempre que faltarem, senao
+         o push quebrava e o snapshot inteiro morria no meio da lista
+         (bicho parado/teleportando no convidado, sem erro na tela). */
+      if (!e.buf) e.buf = [];
+      if (!e.offs) e.offs = [], e.jitter = null, e.sx = null, e.sy = null, e.sAim = null, e.sAim2 = null;
       if (ang2 === void 0) ang2 = ang;
       let last = e.buf[e.buf.length - 1];
       if (last && ts <= last.ts) return;
@@ -20046,9 +20186,10 @@ function Ig() {
       y = 0,
       mm = 0,
       lastHud = "",
+      qualCap = 1.3, frameEma = 16, qualT = 0,
       _ = () => {
         let te = s.getBoundingClientRect(),
-          C = Math.min(window.innerWidth < 900 ? 1.3 : 2, window.devicePixelRatio || 1);
+          C = Math.min(window.innerWidth < 900 ? qualCap : 2, window.devicePixelRatio || 1);
         l.width = Math.max(1, Math.round(te.width * C)), l.height = Math.max(1, Math.round(te.height * C));
         let R = Math.max(0.72, Math.min(1.35, Math.min(te.width, te.height) / 620));
         bf.current = {
@@ -20066,8 +20207,18 @@ function Ig() {
          50ms: com o teto de 33ms, qualquer engasgo de frame no
          celular dele deixava bala e animal em camera lenta
          (tiro "travado"), mesmo com a rede em dia. */
-      let C = Math.max(0, Math.min(mpIsGuest() ? 0.05 : 0.033, (te - b) / 1000));
+      let rawDt = te - b,
+        C = Math.max(0, Math.min(mpIsGuest() ? 0.05 : 0.033, rawDt / 1000));
       b = te;
+      /* Qualidade adaptativa: se o celular nao aguenta o frame,
+         baixa a resolucao interna do canvas (o desenho continua o
+         mesmo, so um tiquinho mais suave) em vez de travar; quando
+         folga, volta. So no celular, com calma pra nao oscilar. */
+      if (rawDt > 0 && rawDt < 250) frameEma = frameEma * 0.95 + rawDt * 0.05;
+      if (window.innerWidth < 900 && te - qualT > 3000) {
+        if (frameEma > 21 && qualCap > 1) qualCap = Math.max(1, qualCap - 0.15), qualT = te, _();
+        else if (frameEma < 17.4 && qualCap < 1.3) qualCap = Math.min(1.3, qualCap + 0.15), qualT = te, _();
+      }
       let R = X.current,
         v = bf.current;
       if (R.mouseAim) R.mouseX = R.camX + (Hs.current.x - v.w / 2) / v.zoom, R.mouseY = R.camY + (Hs.current.y - v.h / 2) / v.zoom;
@@ -20083,9 +20234,9 @@ function Ig() {
       } catch (err) {
         if (!q.errLogged) q.errLogged = !0, console.error("desenho do jogo falhou num frame", err);
       }
-      if (mm -= C, mm <= 0) mm = 0.1, df();
+      if (mm -= C, mm <= 0) mm = 0.14, df();
       if (y -= C, y <= 0) {
-        y = 0.09;
+        y = 0.13;
         let N = $a(),
           H = R.horses.find(de => de.id === R.mountedId) ?? null,
           Q = R.horses.find(de => de.id === R.horseNearId) ?? null,
