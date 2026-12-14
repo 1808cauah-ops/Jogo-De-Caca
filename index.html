@@ -16492,7 +16492,23 @@ function Ig() {
         /* Convidado derrubou: a recompensa vai pro save individual dele,
            no aparelho dele. Aqui o animal so morre uma vez, sem duplicar. */
         Aa(l.x, l.y, "#c9b48a", 14, 90), I("kill");
-        mpSendTo(credit.id, { t: "kill", killId: "k" + ++mpEnsure().killSeq + ":" + l.id, species: l.sp.id, hits: l.hits, x: Math.round(l.x), y: Math.round(l.y) });
+        /* A pele nao pode depender de UMA mensagem: se o "kill" se
+           perder no relay/canal, o corpo ficava no chao sem nome nem
+           barrinha e a pele nunca chegava. O credito fica guardado
+           no jogador e vai tambem dentro da confirmacao do acerto
+           (e de novo a cada reenvio dele), ate o convidado pegar. */
+        let mHost = mpEnsure();
+        if (!mHost.killNonce) mHost.killNonce = Math.random().toString(36).slice(2, 8);
+        let credito = { t: "kill", killId: "k" + mHost.killNonce + ":" + ++mHost.killSeq + ":" + l.id, animalId: l.id, species: l.sp.id, hits: l.hits, x: Math.round(l.x), y: Math.round(l.y) },
+          dono = mHost.players.get(credit.id);
+        if (dono) {
+          if (!dono.killCredits) dono.killCredits = new Map(), dono.killByClaim = new Map();
+          dono.killCredits.set(l.id, credito);
+          if (credit.claimId) dono.killByClaim.set(credit.claimId, credito);
+          if (dono.killCredits.size > 60) dono.killCredits.delete(dono.killCredits.keys().next().value);
+          if (dono.killByClaim.size > 60) dono.killByClaim.delete(dono.killByClaim.keys().next().value);
+        }
+        mpSendTo(credit.id, credito);
         if (ca[l.sp.rarity] >= 4) P(`🏆 ${credit.name} derrubou um ${l.sp.name.toLowerCase()} ${l.sp.rarity.toLowerCase()}!`, "good"), mpFeed(`🏆 ${credit.name} derrubou um ${l.sp.name.toLowerCase()} ${l.sp.rarity.toLowerCase()}!`, "good", credit.id);
         return;
       }
@@ -16519,7 +16535,7 @@ function Ig() {
         species: l.sp.id,
         quality: f,
         value: b
-      }), Re(l.x, l.y - 34, `Pele de ${l.sp.name} (${f}) · $${Ne(b)}`, l.sp.rarity === "Mítico" ? "#7deffc" : f === "Perfeita" || l.sp.rarity === "Lendário" ? "#ffd76a" : "#f3e7cf", l.sp.rarity === "Mítico" ? 21 : l.sp.rarity === "Lendário" ? 19 : 15), P(l.sp.rarity === "Mítico" ? `MÍTICO!!! Você derrubou ${l.sp.name}! Pele (${f.toLowerCase()}) vale $${Ne(b)}!` : l.sp.rarity === "Lendário" ? `LENDÁRIO! Você derrubou o ${l.sp.name.toLowerCase()}! Pele (${f.toLowerCase()}) vale $${Ne(b)}!` : `Você pegou a pele do ${l.sp.name.toLowerCase()} (${f.toLowerCase()}) — vale $${b}.`, "good");else Re(l.x, l.y - 34, "Mochila cheia!", "#ff9a8a"), P("Mochila cheia! A pele ficou na floresta. Venda peles no acampamento.", "bad");
+      }), Re(l.x, l.y - 34, `Pele de ${l.sp.name} (${f}) · $${Ne(b)}`, l.sp.rarity === "Mítico" ? "#7deffc" : f === "Perfeita" || l.sp.rarity === "Lendário" ? "#ffd76a" : "#f3e7cf", l.sp.rarity === "Mítico" ? 21 : l.sp.rarity === "Lendário" ? 19 : 15), P(l.sp.rarity === "Mítico" ? `MÍTICO!!! Você derrubou ${l.sp.name}! Pele (${f.toLowerCase()}) vale $${Ne(b)}!` : l.sp.rarity === "Lendário" ? `LENDÁRIO! Você derrubou o ${l.sp.name.toLowerCase()}! Pele (${f.toLowerCase()}) vale $${Ne(b)}!` : `Você pegou a pele do ${l.sp.name.toLowerCase()} (${f.toLowerCase()}) — vale $${b}.`, "good");else Re(l.x, l.y - 34, `Mochila cheia! Pele de ${l.sp.name} ficou`, "#ff9a8a", 19), P(`Mochila cheia! A pele do ${l.sp.name.toLowerCase()} ficou na floresta. Vende peles no acampamento (cabana da direita) pra liberar espaço.`, "bad");
       s.dirty = !0, ge(), we(y => y + 1);
     }, [Re, Aa, ge, I, P, missaoHoje]),
     missaoEscolha = le((tipo, esc) => {
@@ -17262,6 +17278,11 @@ function Ig() {
       if (s.state !== "dead" && (s.hp < f.hp || G.targetId === s.id)) {
         let N = Math.max(44, u * 2.2);
         l.fillStyle = "rgba(0,0,0,0.55)", l.fillRect(s.x - N / 2, s.y - u - 20, N, 6), l.fillStyle = f.behavior === "aggressive" ? "#e0483a" : "#7ec850", l.fillRect(s.x - N / 2 + 1, s.y - u - 19, (N - 2) * Math.max(0, s.hp / f.hp), 4), l.font = "bold 12px system-ui, sans-serif", l.textAlign = "center", l.fillStyle = "rgba(0,0,0,0.6)", l.fillText(f.name, s.x + 1, s.y - u - 25), l.fillStyle = "#fff7e6", l.fillText(f.name, s.x, s.y - u - 26);
+      } else if (s.state === "dead") {
+        /* Corpo no chao continua identificado (nome + barrinha
+           vazia) ate sumir, em vez de virar um bicho anonimo. */
+        let N = Math.max(44, u * 2.2);
+        l.fillStyle = "rgba(0,0,0,0.45)", l.fillRect(s.x - N / 2, s.y - u - 20, N, 6), l.font = "bold 12px system-ui, sans-serif", l.textAlign = "center", l.fillStyle = "rgba(0,0,0,0.6)", l.fillText(f.name, s.x + 1, s.y - u - 25), l.fillStyle = "rgba(255,247,230,0.9)", l.fillText(f.name, s.x, s.y - u - 26);
       }
       if (s.state === "chase") l.font = "bold 20px system-ui, sans-serif", l.textAlign = "center", l.fillStyle = "#ff5a47", l.fillText("!", s.x, s.y - u - 34 + Math.sin(G.time * 8) * 2);
     }, []),
@@ -17837,7 +17858,7 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 6,
+  let mpVersao = 7,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
@@ -18014,8 +18035,11 @@ function Ig() {
       y: p.y
     })) : [],
     mpSendTo = (id, msg) => {
+      /* Sem checar conn.open: no WebRTC fechado o send enfileira a
+         mensagem importante (kill/hitFx/hurt) e entrega na volta;
+         checar open aqui jogava a pele fora em silencio. */
       let p = mpEnsure().players.get(id);
-      if (p && p.conn && p.conn.open) try {
+      if (p && p.conn) try {
         p.conn.send(msg);
       } catch (e) {}
     },
@@ -18237,7 +18261,11 @@ function Ig() {
              o reenvio de acerto nesse bicho. */
           a.predDead = !1, a.hp = Math.min(hp, 0), a.state = "dead", a.deathT = deathT / 10, a.pvx = 0, a.pvy = 0;
           let m = mpEnsure();
-          if (m.pendingHits) for (let [cid, pend] of m.pendingHits) if (pend.animalId === id) m.pendingHits.delete(cid);
+          /* Golpe fatal meu ainda sem a pele: continua reenviando
+             ate o credito chegar (o anfitriao devolve ele na
+             confirmacao). Apagar aqui era o que deixava o corpo
+             no chao e a pele perdida pra sempre. */
+          if (m.pendingHits) for (let [cid, pend] of m.pendingHits) if (pend.animalId === id && !pend.fatal) m.pendingHits.delete(cid);
         } else if (a.predDead && now < (a.predDeadUntil || 0)) {
           /* Snapshot gerado antes do golpe fatal chegar no
              anfitriao: mantem o bicho caido na previsao por um
@@ -18287,10 +18315,12 @@ function Ig() {
         s = X.current,
         agora = Date.now();
       if (m.conn && m.conn.open) try { m.conn.send(msg); } catch (e) {}
-      let claimId = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "";
+      let claimId = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "",
+        pend = null;
       if (claimId) {
         if (!m.pendingHits) m.pendingHits = new Map();
-        m.pendingHits.set(claimId, { msg, animalId: a.id, tries: 0, nextAt: agora + 450, bornAt: agora });
+        pend = { msg, animalId: a.id, tries: 0, nextAt: agora + 450, bornAt: agora, fatal: !1 };
+        m.pendingHits.set(claimId, pend);
         if (m.pendingHits.size > 60) m.pendingHits.delete(m.pendingHits.keys().next().value);
       }
       a.hitFlash = 0.14;
@@ -18304,6 +18334,7 @@ function Ig() {
       if (a.hp <= 0 && a.state !== "dead") {
         a.state = "dead", a.deathT = 7, a.vx = 0, a.vy = 0, a.pvx = 0, a.pvy = 0;
         a.predDead = !0, a.predDeadUntil = agora + 2600;
+        if (pend) pend.fatal = !0;
         Aa(a.x, a.y, "#c9b48a", 12, 90);
       } else if (a.state !== "dead") {
         a.state = a.sp.behavior === "prey" || a.herd && !herdMayCharge(a, s.px, s.py) ? "flee" : "chase";
@@ -18311,9 +18342,18 @@ function Ig() {
     },
     mpGuestHitAck = msg => {
       /* Confirmacao do anfitriao: para de reenviar esse acerto e
-         acerta a replica com a verdade dele. */
-      let m = mpEnsure();
-      if (m.pendingHits && typeof msg.claimId === "string") m.pendingHits.delete(msg.claimId);
+         acerta a replica com a verdade dele. Se a confirmacao traz
+         o credito da pele junto, pega a pele aqui mesmo (sem
+         depender da mensagem "kill" separada). Se o bicho morreu
+         pelo meu golpe fatal mas o credito nao veio, continua
+         reenviando o acerto pra buscar a pele. */
+      let m = mpEnsure(),
+        pend = m.pendingHits && typeof msg.claimId === "string" ? m.pendingHits.get(msg.claimId) : null;
+      if (typeof msg.killId === "string" && typeof msg.species === "string") mpKillCredit(msg);
+      if (pend) {
+        if (msg.killed && pend.fatal && !(typeof msg.killId === "string")) pend.nextAt = Date.now() + 450;
+        else m.pendingHits.delete(msg.claimId);
+      }
       let a = typeof msg.animalId === "number" ? m.rep.get(msg.animalId) : null;
       if (!a) return;
       if (msg.killed) {
@@ -18472,6 +18512,11 @@ function Ig() {
         m.credited.add(msg.killId);
         if (m.credited.size > 300) m.credited.delete(m.credited.values().next().value);
       }
+      if (typeof msg.animalId === "number") {
+        if (m.pendingHits) for (let [cid, pend] of m.pendingHits) if (pend.animalId === msg.animalId) m.pendingHits.delete(cid);
+        let rep = m.rep.get(msg.animalId);
+        if (rep && rep.state !== "dead") rep.state = "dead", rep.deathT = Math.max(rep.deathT || 0, 5), rep.hp = Math.min(rep.hp, 0), rep.predDead = !1;
+      }
       lf({
         sp: hn(msg.species),
         hits: Math.max(1, Math.floor(msg.hits) || 1),
@@ -18521,14 +18566,30 @@ function Ig() {
     mpHostHit = (p, msg, melee) => {
       let s = X.current,
         a = s.animals.find(z => z.id === msg.animalId),
-        claim0 = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "";
+        claim0 = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "",
+        /* Credito da pele guardado pra esse jogador: vai dentro de
+           toda confirmacao do acerto fatal, entao o reenvio do
+           convidado sempre traz a pele de volta se ela se perdeu. */
+        creditoDe = () => {
+          let c = p.killByClaim && claim0 ? p.killByClaim.get(claim0) : null;
+          if (!c && p.killCredits && typeof msg.animalId === "number") c = p.killCredits.get(msg.animalId);
+          return c ? { killId: c.killId, species: c.species, hits: c.hits } : {};
+        },
+        rejeita = () => {
+          /* Rejeicao definitiva (longe demais, dentro do
+             acampamento, morto): avisa com a vida real pro
+             convidado levantar a replica prevista e parar de
+             reenviar, em vez de deixar corpo fantasma no chao. */
+          if (claim0 && a) mpSendTo(p.id, { t: "hitFx", ackOnly: !0, claimId: claim0, animalId: a.id, hp: Math.max(0, Math.ceil(a.hp)), killed: !1, x: Math.round(a.x), y: Math.round(a.y), dmg: 0, crit: !1 });
+        };
       if (!a || a.state === "dead") {
         /* Bicho ja caiu (ou ja sumiu): confirma pro convidado parar
-           de reenviar o acerto e manter o corpo no chao. */
-        if (claim0) mpSendTo(p.id, { t: "hitFx", ackOnly: !0, claimId: claim0, animalId: msg.animalId, hp: 0, killed: !0, x: a ? Math.round(a.x) : Math.round(p.x ?? 0), y: a ? Math.round(a.y) : Math.round(p.y ?? 0), dmg: 0, crit: !1 });
+           de reenviar o acerto e manter o corpo no chao — com o
+           credito da pele junto, se foi ele quem derrubou. */
+        if (claim0) mpSendTo(p.id, { t: "hitFx", ackOnly: !0, claimId: claim0, animalId: msg.animalId, hp: 0, killed: !0, x: a ? Math.round(a.x) : Math.round(p.x ?? 0), y: a ? Math.round(a.y) : Math.round(p.y ?? 0), dmg: 0, crit: !1, ...creditoDe() });
         return;
       }
-      if (p.dead) return;
+      if (p.dead) { rejeita(); return; }
       /* Posicao de quem atirou: a que ele mandou no acerto (real, na
          hora do tiro), conferida contra a ultima posicao conhecida.
          Usar so a posicao suavizada do desenho (100-300ms atrasada)
@@ -18537,7 +18598,7 @@ function Ig() {
       let refX = p.tx ?? p.x ?? 0, refY = p.ty ?? p.y ?? 0,
         sx = typeof msg.x === "number" && isFinite(msg.x) && Math.hypot(msg.x - refX, msg.y - refY) < 700 ? msg.x : refX,
         sy = sx === msg.x && typeof msg.y === "number" && isFinite(msg.y) ? msg.y : refY;
-      if (Ua(sx, sy)) return;
+      if (Ua(sx, sy)) { rejeita(); return; }
       let now = Date.now(),
         claimKey = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "";
       if (claimKey) {
@@ -18545,7 +18606,7 @@ function Ig() {
         if (p.seenShots.has(claimKey)) {
           /* Reenvio do mesmo acerto (a confirmacao se perdeu): nao
              da dano de novo, so confirma de novo com a vida real. */
-          mpSendTo(p.id, { t: "hitFx", ackOnly: !0, claimId: claimKey, animalId: a.id, hp: Math.max(0, Math.ceil(a.hp)), killed: a.state === "dead", x: Math.round(a.x), y: Math.round(a.y), dmg: 0, crit: !1 });
+          mpSendTo(p.id, { t: "hitFx", ackOnly: !0, claimId: claimKey, animalId: a.id, hp: Math.max(0, Math.ceil(a.hp)), killed: a.state === "dead", x: Math.round(a.x), y: Math.round(a.y), dmg: 0, crit: !1, ...creditoDe() });
           return;
         }
       }
@@ -18554,11 +18615,13 @@ function Ig() {
       let d = Math.hypot(a.x - sx, a.y - sy),
         dmg, crit = !1;
       if (melee) {
-        if (d > 86 + a.sp.size + 110 || now - (p.meleeT || 0) < 380) return;
+        if (now - (p.meleeT || 0) < 380) return;
+        if (d > 86 + a.sp.size + 110) { rejeita(); return; }
         p.meleeT = now, dmg = 32;
       } else {
         let w = Zl.find(z => z.id === msg.weapon);
-        if (!w || d > w.range + 280) return;
+        if (!w) return;
+        if (d > w.range + 280) { rejeita(); return; }
         crit = Math.random() < 0.18, dmg = w.damage * (crit ? 1.75 : 1);
       }
       /* So marca como visto depois de validar: acerto rejeitado nao
@@ -18573,7 +18636,8 @@ function Ig() {
         id: p.id,
         name: p.name,
         x: sx,
-        y: sy
+        y: sy,
+        claimId: claimKey || null
       });
       mpSendTo(p.id, {
         t: "hitFx",
@@ -18584,7 +18648,8 @@ function Ig() {
         y: Math.round(a.y),
         dmg: Math.round(dmg),
         crit,
-        killed: a.state === "dead"
+        killed: a.state === "dead",
+        ...(a.state === "dead" ? creditoDe() : {})
       });
     },
     mpHostMsg = (conn, msg) => {
@@ -19985,9 +20050,12 @@ function Ig() {
              bicho vivo com a barra vazia. Ele ignora repetido pelo
              claimId, entao reenviar nao da dano dobrado. */
           for (let [cid, pend] of m.pendingHits) {
-            if (agora - pend.bornAt > 6000 || pend.tries >= 9) { m.pendingHits.delete(cid); continue; }
+            /* Golpe fatal sem a pele ainda: reenvia por mais tempo
+               (a pele vale a insistencia); acerto comum desiste
+               rapido como antes. */
+            if (pend.fatal ? agora - pend.bornAt > 20000 || pend.tries >= 28 : agora - pend.bornAt > 6000 || pend.tries >= 9) { m.pendingHits.delete(cid); continue; }
             if (agora < pend.nextAt) continue;
-            pend.tries += 1, pend.nextAt = agora + 450;
+            pend.tries += 1, pend.nextAt = agora + (pend.fatal && pend.tries > 9 ? 1000 : 450);
             pend.msg.x = Math.round(X.current.px), pend.msg.y = Math.round(X.current.py);
             try { m.conn.send(pend.msg); } catch (e) {}
           }
