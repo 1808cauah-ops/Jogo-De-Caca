@@ -16280,8 +16280,13 @@ function Ig() {
          dela no bioma dela, ou o seu domado. Nunca dois iguais.
          Save antigo com varios domados: fica o melhor (ou o montado)
          e os demais viram so registro no compendio, pra sempre. */
-      let l = X.current,
-        domados = l.horses.filter(h => h.state !== "wild"),
+      let l = X.current;
+      /* Na sala, cavalo selvagem e do anfitriao (mesmos animais pra
+         todo mundo): o convidado recebe as replicas dele e nao cria
+         os proprios pelo ciclo do save dele. O domado dele continua
+         sendo dele e vai pros outros pela posicao do jogador. */
+      if (mpIsGuest()) return;
+      let domados = l.horses.filter(h => h.state !== "wild"),
         atual = null;
       if (domados.length) {
         atual = domados.find(h => h.id === l.mountedId) ?? [...domados].sort((a, b) => ca[b.breed.rarityLabel] - ca[a.breed.rarityLabel] || b.saddleTier - a.saddleTier || b.breed.speed - a.breed.speed)[0];
@@ -16370,6 +16375,8 @@ function Ig() {
       if (!l.save.tamedBreeds.includes(h.breed.id)) l.save.tamedBreeds.push(h.breed.id);
       Aa(l.px, l.py - 20, "#c9b48a", 12, 70), I("neigh");
       P(`Você soltou o ${nome}. Ele voltou pra ${pa(h.breed.biome).name.toLowerCase()} como o único ${h.breed.name.toLowerCase()} selvagem — e a raça continua salva no compêndio pra sempre.`, "info");
+      h._rep = !1;
+      if (mpIsGuest()) mpGuestSend({ t: "releaseHorse", breed: h.breed.id, x: Math.round(h.x), y: Math.round(h.y) });
       l.dirty = !0, ge(), we(v => v + 1);
     }, [cavaloPontoBioma, ge, I, P]),
     cavaloDomar = le(f => {
@@ -16378,6 +16385,8 @@ function Ig() {
       if (f.name = Qv.find(y => y !== f.breed.name) ?? f.breed.name, l.save.stats.tamed += 1, !l.save.tamedBreeds.includes(f.breed.id)) l.save.tamedBreeds.push(f.breed.id);
       Aa(f.x, f.y - 20, "#ff9ec4", 16, 80), Re(f.x, f.y - 52, `♥ ${f.name} domado!`, "#ff9ec4", 19), I("neigh"), window.setTimeout(() => I("kill"), 220);
       P(Ds() > 0 ? `Você domou o ${f.breed.name.toLowerCase()} (${f.breed.rarityLabel.toLowerCase()} · velocidade ${f.breed.speed} · fôlego ${f.breed.stamina}) e chamou ele de ${f.name}! Agora toca em COLOCAR SELA pra montar.` : `Você domou o ${f.breed.name.toLowerCase()} (${f.breed.rarityLabel.toLowerCase()} · velocidade ${f.breed.speed} · fôlego ${f.breed.stamina}) e chamou ele de ${f.name}! Pra montar, compra uma sela com a Dona Marta na Loja de Armaduras e Selas do acampamento.`, "good");
+      f._rep = !1;
+      if (mpIsGuest()) mpGuestSend({ t: "tameHorse", breed: f.breed.id, x: Math.round(f.x), y: Math.round(f.y) });
       l.dirty = !0, ge(), we(y => y + 1);
     }, [ge, I, P]),
     cavaloConfirmar = le(t => {
@@ -16484,7 +16493,7 @@ function Ig() {
       l.state = "dead", l.deathT = 7, l.vx = 0, l.vy = 0;
       /* Morte sincroniza na hora, sem esperar o proximo snapshot:
          quem ta na sala ve o bicho cair junto, nao parado de pe. */
-      if (mpIsHost() && mpEnsure().players.size) mpBroadcast({ t: "snap", ts: Date.now(), a: mpSnapList(!0) });
+      if (mpIsHost() && mpEnsure().players.size) mpBroadcast({ t: "snap", ts: Date.now(), a: mpSnapList(!0), h: mpHorseList() });
       let f = l.hits <= 1 ? "Perfeita" : l.hits === 2 ? "Boa" : "Comum",
         u = f === "Perfeita" ? 1.6 : f === "Boa" ? 1.2 : 1,
         b = Math.round(l.sp.peltValue * u);
@@ -16642,7 +16651,7 @@ function Ig() {
         if (y > Math.PI) y = Math.PI * 2 - y;
         if (y < 1.15) {
           if (mpIsGuest()) {
-            let sid = mpEnsure().myId + ":" + s;
+            let sid = mpEnsure().myId + ":" + s + ":" + f.id;
             mpGuestHit(f, 32, Math.cos(b), Math.sin(b), { t: "melee", animalId: f.id, shotId: sid, claimId: sid, x: Math.round(l.px), y: Math.round(l.py) });
           } else yo(f, 32, s, Math.cos(b) * 190, Math.sin(b) * 190);
         }
@@ -17071,6 +17080,10 @@ function Ig() {
       }
       if (u || b) for (let C of s.horses) {
         if (C.state === "mounted") continue;
+        /* Selvagem na tela do convidado e replica do anfitriao:
+           posicao/angulo vem do snapshot, sem IA local (era isso que
+           fazia animal diferente/de lado so pro convidado). */
+        if (mpIsGuest() && C.state === "wild") continue;
         if (C.fleeT = Math.max(0, C.fleeT - l), C.stamina = Math.min(Ss(C), C.stamina + 12 * l), C.exhausted && C.stamina >= 30) C.exhausted = !1;
         let R = s.px - C.x,
           v = s.py - C.y,
@@ -17078,13 +17091,21 @@ function Ig() {
           N = 0,
           H = 0,
           Q = 0;
+        let ameacaX = s.px, ameacaY = s.py, ameacaD = G;
         if (C.state === "wild" && !b) {
           let re = z || s.mountedId !== null ? 300 : s.crouch ? 55 : 95;
           if (G < re && !y) C.fleeT = Math.max(C.fleeT, 1.6);
+          if (mpIsHost()) for (let pp of mpEnsure().players.values()) {
+            if (pp.dead || pp.tx === void 0) continue;
+            let pd = Math.hypot(C.x - pp.tx, C.y - pp.ty),
+              pr = pp.mounted || pp.sprint ? 300 : pp.crouch ? 55 : 95;
+            if (pd < ameacaD) ameacaD = pd, ameacaX = pp.tx, ameacaY = pp.ty;
+            if (pd < pr && !Ua(pp.tx, pp.ty)) C.fleeT = Math.max(C.fleeT, 1.6);
+          }
           if (s.animals.some(W => W.state === "chase" && Math.hypot(W.x - C.x, W.y - C.y) < 320)) C.fleeT = Math.max(C.fleeT, 1.6);
         }
         if (C.fleeT > 0 && C.state === "wild") {
-          let re = Math.atan2(C.y - s.py, C.x - s.px) + Math.sin(s.time * 2.2 + C.seed) * 0.35;
+          let re = Math.atan2(C.y - ameacaY, C.x - ameacaX) + Math.sin(s.time * 2.2 + C.seed) * 0.35;
           N = Math.cos(re), H = Math.sin(re), Q = 218;
         } else if (C.state === "tamed" && C.follow && !b) {
           if (G > 105) N = R / (G || 1), H = v / (G || 1), Q = G > 420 ? Jg(C) : 330;else C.follow = !1, Re(C.x, C.y - 48, `${C.name} chegou! ♥`, "#ff9ec4", 16), I("neigh");
@@ -17858,7 +17879,7 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 7,
+  let mpVersao = 8,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
@@ -18013,34 +18034,61 @@ function Ig() {
         },
         bd = Math.hypot(v.x - s.px, v.y - s.py);
       if (mpIsHost()) for (let p of mpEnsure().players.values()) {
-        if (p.dead || p.x === void 0) continue;
-        let d = Math.hypot(v.x - p.x, v.y - p.y);
+        if (p.dead || p.tx === void 0) continue;
+        let d = Math.hypot(v.x - p.tx, v.y - p.ty);
         if (d < bd) bd = d, best = {
           id: p.id,
           name: p.name,
-          x: p.x,
-          y: p.y,
+          x: p.tx,
+          y: p.ty,
           isLocal: !1,
           crouch: !!p.crouch,
           sprint: !!p.sprint,
           bush: !!p.bush,
-          inCamp: Ua(p.x, p.y),
+          inCamp: Ua(p.tx, p.ty),
           ref: p
         };
       }
       return best;
     },
-    mpRemotePositions = () => mpIsHost() ? [...mpEnsure().players.values()].filter(p => p.x !== void 0).map(p => ({
-      x: p.x,
-      y: p.y
+    mpRemotePositions = () => mpIsHost() ? [...mpEnsure().players.values()].filter(p => p.tx !== void 0).map(p => ({
+      x: p.tx,
+      y: p.ty
     })) : [],
     mpSendTo = (id, msg) => {
-      /* Sem checar conn.open: no WebRTC fechado o send enfileira a
-         mensagem importante (kill/hitFx/hurt) e entrega na volta;
-         checar open aqui jogava a pele fora em silencio. */
+      /* Mensagem importante (pele/confirmacao) vai por DOIS caminhos:
+         a conexao direta E o relay. Antes ia so pela conexao guardada
+         no jogador, que podia ser a antiga (WebRTC caido ou relay
+         trocado): a pele ficava na fila de uma conexao morta e nunca
+         chegava, mesmo com o outro caminho funcionando. Duplicada nao
+         faz mal: o convidado ignora credito/confirmacao repetidos. */
       let p = mpEnsure().players.get(id);
-      if (p && p.conn) try {
+      if (!p) return;
+      if (p.conn) try {
         p.conn.send(msg);
+      } catch (e) {}
+      let gk = p.guestKey || (p.conn && p.conn._guestKey);
+      if (gk) try {
+        mpPublish(mpTopic(mpNetState().code, "g/" + gk), {
+          from: "host",
+          msg
+        }, mpQos(msg), p.conn && p.conn._broker !== void 0 ? [p.conn._broker] : null);
+      } catch (e) {}
+    },
+    mpGuestSend = msg => {
+      /* Mesmo cuidado do outro lado: acerto/domada vai pela conexao
+         direta E pelo relay; o anfitriao ignora acerto repetido pelo
+         claimId, entao nao da dano dobrado. */
+      let m = mpEnsure();
+      if (m.conn) try {
+        m.conn.send(msg);
+      } catch (e) {}
+      try {
+        let net = mpNetState();
+        if (net.guestKey && net.code) mpPublish(mpTopic(net.code, "host"), {
+          from: net.guestKey,
+          msg
+        }, mpQos(msg));
       } catch (e) {}
     },
     mpBroadcast = (msg, exceptId) => {
@@ -18108,6 +18156,7 @@ function Ig() {
     },
     mpScare = (x, y, w) => {
       /* Barulho do tiro de um convidado, aplicado pelo anfitriao. */
+      for (let h of X.current.horses) if (h.state === "wild" && Math.hypot(h.x - x, h.y - y) < w.noise + 160) h.fleeT = Math.max(h.fleeT, 2.6);
       let s = X.current;
       for (let z of s.animals) {
         if (z.state === "dead" || z.state === "chase" && !z.herd) continue;
@@ -18135,17 +18184,21 @@ function Ig() {
            e so voltava no far de 6s (parado/teleportando). Quem ta
            atacando/fugindo entra de mais longe ainda. */
         if (nearOnly) {
-          let lim = a.state === "chase" || a.state === "flee" ? 2300 : 1600;
+          let lim = a.state === "chase" || a.state === "flee" ? 2600 : 1900;
           if (!pts.some(pt => Math.hypot(a.x - pt.x, a.y - pt.y) <= lim)) continue;
         }
-        if (nearOnly) {
-          let e = [a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), Math.round(a.angle * 50), Math.ceil(a.hp), mpStateNames.indexOf(a.state), Math.round(a.vx), Math.round(a.vy), a.herd ? 1 : 0, Math.round(a.deathT * 10)];
-          while (e.length > 9 && !e[e.length - 1]) e.pop();
-          out.push(e);
-        } else out.push([a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), mpStateNames.indexOf(a.state)]);
+        /* Mesmo formato completo perto e longe: a lista de longe
+           (todos os animais, pra reconciliar quem existe) antes nao
+           mandava angulo/vida/velocidade, entao animal que entrava
+           na tela do convidado por ela nascia virado pra direcao
+           aleatoria e andando de lado. */
+        let e = [a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), Math.round(a.angle * 50), Math.ceil(a.hp), mpStateNames.indexOf(a.state), Math.round(a.vx), Math.round(a.vy), a.herd ? 1 : 0, Math.round(a.deathT * 10)];
+        while (e.length > 9 && !e[e.length - 1]) e.pop();
+        out.push(e);
       }
       return out;
     },
+    mpHorseList = () => X.current.horses.filter(h => h.state === "wild").map(h => [h.breed.id, Math.round(h.x), Math.round(h.y), Math.round(h.angle * 50), Math.round(h.vx || 0), Math.round(h.vy || 0), Math.round((h.gait || 0) * 10)]),
     mpPlayersMsg = (full = !0) => {
       let m = mpEnsure();
       return {
@@ -18229,7 +18282,7 @@ function Ig() {
         a = m.rep.get(id);
       if (!a) {
         a = $g(Je[spIdx] ?? Je[0], x, y);
-        a.id = id, a.tx = x, a.ty = y, a._snapAt = 0, a.atrasoMin = 150;
+        a.id = id, a.tx = x, a.ty = y, a._snapAt = 0, a.atrasoMin = 90;
         m.rep.set(id, a), X.current.animals.push(a);
         if (presentes) presentes.add(a);
       } else if (presentes && !presentes.has(a)) {
@@ -18240,27 +18293,33 @@ function Ig() {
       }
       return a;
     },
-    mpApplySnap = (list, ts) => {
-      /* Animal do convidado usa o MESMO buffer de interpolacao do
-         boneco dos jogadores (mpPushSnap/mpSmoothEnt), com o relogio
-         de quem mandou. Antes era dead reckoning pela hora de
-         chegada: cada snapshot atrasado/perdido (QoS0 no relay) ou
-         mudanca de direcao virava congela-e-pula no animal, e o
-         tiro parecia travado porque o bicho nao reagia liso. */
-      let now = Date.now(),
+    mpApplyAnimals = (list, ts, completa) => {
+      /* UNICA fonte dos animais na sala: o anfitriao. O convidado
+         nao simula comportamento nenhum — so interpola posicao e
+         angulo que o anfitriao mandou, igual ao boneco dos outros
+         cacadores. Antes ele simulava fuga/passeio por conta
+         propria e corrigia deslizando pra posicao oficial: o bicho
+         andava de lado (corpo virado pro angulo do anfitriao,
+         deslizando pra outra direcao) e aparecia em lugar onde o
+         anfitriao nao tinha animal nenhum. */
+      let m = mpEnsure(),
+        now = Date.now(),
         senderTs = typeof ts === "number" && isFinite(ts) && Math.abs(now - ts) <= 86400000 ? ts : now,
-        presentes = new Set(X.current.animals);
+        presentes = new Set(X.current.animals),
+        seen = new Set();
       for (let e of list || []) {
+        if (!Array.isArray(e) || e.length < 5) continue;
         let [id, spIdx, x, y, ang, hp, st, vx = 0, vy = 0, herd = 0, deathT = 0] = e,
           a = mpReplica(id, spIdx, x, y, presentes),
-          estado = mpStateNames[st] ?? "wander";
+          estado = mpStateNames[st] ?? "wander",
+          novo = !a._snapAt;
+        seen.add(id);
         if (hp < a.hp) a.hitFlash = 0.14;
         a.sp = Je[spIdx] ?? a.sp, a.tx = x, a.ty = y, a.tang = ang / 50;
         if (estado === "dead") {
           /* Morte confirmada pelo anfitriao: encerra a previsao e
              o reenvio de acerto nesse bicho. */
-          a.predDead = !1, a.hp = Math.min(hp, 0), a.state = "dead", a.deathT = deathT / 10, a.pvx = 0, a.pvy = 0;
-          let m = mpEnsure();
+          a.predDead = !1, a.hp = Math.min(hp, 0), a.state = "dead", a.deathT = deathT / 10, a.vx = 0, a.vy = 0;
           /* Golpe fatal meu ainda sem a pele: continua reenviando
              ate o credito chegar (o anfitriao devolve ele na
              confirmacao). Apagar aqui era o que deixava o corpo
@@ -18279,26 +18338,46 @@ function Ig() {
         }
         a.svx = vx, a.svy = vy, a.herd = herd ? 1 : 0;
         a._snapAt = now;
-        if (Math.hypot(a.x - x, a.y - y) > 900) a.x = x, a.y = y, a.angle = a.tang, a.buf = [], a.sx = null, a.sy = null, a.pvx = 0, a.pvy = 0, a.authX = x, a.authY = y;
+        if (novo || Math.hypot(a.x - x, a.y - y) > 900) a.x = x, a.y = y, a.angle = a.tang, a.buf = [], a.sx = null, a.sy = null;
         mpPushSnap(a, senderTs, now, x, y, vx, vy, a.tang);
       }
+      if (completa && seen.size) {
+        /* Lista completa do anfitriao: quem nao ta nela nao existe
+           pra ninguem. Some da tela do convidado tambem (so fica o
+           corpo previsto do meu golpe fatal, ate confirmar). */
+        X.current.animals = X.current.animals.filter(a => seen.has(a.id) || a.predDead && now < (a.predDeadUntil || 0));
+        for (let id of [...m.rep.keys()]) if (!seen.has(id)) {
+          let a = m.rep.get(id);
+          if (!(a && a.predDead && now < (a.predDeadUntil || 0))) m.rep.delete(id);
+        }
+      }
     },
-    mpApplyFar = list => {
-      let m = mpEnsure(),
-        seen = new Set(),
+    mpApplySnap = (list, ts) => mpApplyAnimals(list, ts, !1),
+    mpApplyFar = (list, ts) => mpApplyAnimals(list, ts, !0),
+    mpApplyHorses = (list, ts) => {
+      /* Cavalos selvagens tambem sao os do anfitriao, pros dois.
+         O domado de cada um nao entra aqui (vai pela posicao do
+         dono). Quem nao ta na lista nao existe na sala. */
+      if (!Array.isArray(list)) return;
+      let s = X.current,
         now = Date.now(),
-        presentes = new Set(X.current.animals);
-      for (let e of list || []) {
-        let [id, spIdx, x, y, st] = e;
-        seen.add(id);
-        let a = mpReplica(id, spIdx, x, y, presentes);
-        a.sp = Je[spIdx] ?? a.sp;
-        if (now - (a._snapAt || 0) > 1600 && !(a.predDead && now < (a.predDeadUntil || 0))) a.tx = x, a.ty = y, a.state = mpStateNames[st] ?? a.state, a.buf = [], a.sx = null, a.sy = null;
+        senderTs = typeof ts === "number" && isFinite(ts) && Math.abs(now - ts) <= 86400000 ? ts : now,
+        seen = new Set();
+      for (let e of list) {
+        if (!Array.isArray(e) || e.length < 4) continue;
+        let [breedId, x, y, ang, vx = 0, vy = 0, gait = 0] = e,
+          breed = at.find(b => b.id === breedId);
+        if (!breed) continue;
+        seen.add(breedId);
+        let h = s.horses.find(z => z.state === "wild" && z._rep && z.breed.id === breedId),
+          novo = !h;
+        if (!h) h = Pg(breed, x, y), h._rep = !0, h.atrasoMin = 90, s.horses.push(h);
+        h.tx = x, h.ty = y, h.tang = ang / 50, h.svx = vx, h.svy = vy;
+        if (novo) h.x = x, h.y = y, h.angle = h.tang, h.gait = gait / 10, h.buf = [], h.sx = null, h.sy = null;
+        else if (Math.hypot(h.x - x, h.y - y) > 900) h.x = x, h.y = y, h.angle = h.tang, h.buf = [], h.sx = null, h.sy = null;
+        mpPushSnap(h, senderTs, now, x, y, vx, vy, h.tang);
       }
-      if (seen.size) {
-        X.current.animals = X.current.animals.filter(a => seen.has(a.id));
-        for (let id of [...m.rep.keys()]) if (!seen.has(id)) m.rep.delete(id);
-      }
+      s.horses = s.horses.filter(h => h.state !== "wild" || h._rep && seen.has(h.breed.id));
     },
     mpGuestHit = (a, dmg, dirX, dirY, msg) => {
       /* Acerto do convidado: manda pro anfitriao E reage na hora no
@@ -18312,9 +18391,8 @@ function Ig() {
          confirmacao dele; se ele disser que o bicho segue vivo, a
          replica levanta de novo com a vida real. */
       let m = mpEnsure(),
-        s = X.current,
         agora = Date.now();
-      if (m.conn && m.conn.open) try { m.conn.send(msg); } catch (e) {}
+      mpGuestSend(msg);
       let claimId = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "",
         pend = null;
       if (claimId) {
@@ -18323,21 +18401,20 @@ function Ig() {
         m.pendingHits.set(claimId, pend);
         if (m.pendingHits.size > 60) m.pendingHits.delete(m.pendingHits.keys().next().value);
       }
+      /* Sem empurrar nem mudar o estado por conta propria: posicao,
+         angulo e estado sao os do anfitriao (o snapshot de 100ms
+         traz a fuga/ataque de verdade). Aqui so a barrinha prevista
+         e, no golpe fatal, o corpo caido onde ele tava. */
       a.hitFlash = 0.14;
-      a.pvx = (a.pvx || 0) + dirX * 110, a.pvy = (a.pvy || 0) + dirY * 110;
       a.hp = Math.max(0, a.hp - dmg);
       a.predHpUntil = agora + 900;
-      a.predTx = Math.max(-80, Math.min(80, (a.predTx || 0) + dirX * 36));
-      a.predTy = Math.max(-80, Math.min(80, (a.predTy || 0) + dirY * 36));
       Aa(a.x, a.y, "#a93226", 4, 90);
       I("hit");
       if (a.hp <= 0 && a.state !== "dead") {
-        a.state = "dead", a.deathT = 7, a.vx = 0, a.vy = 0, a.pvx = 0, a.pvy = 0;
-        a.predDead = !0, a.predDeadUntil = agora + 2600;
+        a.state = "dead", a.deathT = 7, a.vx = 0, a.vy = 0, a.svx = 0, a.svy = 0;
+        a.predDead = !0, a.predDeadUntil = agora + 2600, a.predX = a.x, a.predY = a.y;
         if (pend) pend.fatal = !0;
         Aa(a.x, a.y, "#c9b48a", 12, 90);
-      } else if (a.state !== "dead") {
-        a.state = a.sp.behavior === "prey" || a.herd && !herdMayCharge(a, s.px, s.py) ? "flee" : "chase";
       }
     },
     mpGuestHitAck = msg => {
@@ -18364,131 +18441,56 @@ function Ig() {
       }
     },
     mpGuestAnimalsTick = dt => {
-      /* O convidado SIMULA o bicho no aparelho dele entre snapshots,
-         com o mesmo comportamento do anfitriao (presa foge de quem
-         chega perto, agressivo vem atras, resto passeia/pasta), e a
-         posicao oficial do anfitriao so corrige deslizando. Antes o
-         desenho dependia 100% do snapshot: com o relay atrasando ou
-         soltando pacote, a presa ficava congelada (nem fugia) e o
-         agressivo congelava e teleportava quando o pacote chegava.
-         Agora, se o snapshot atrasa, o bicho continua se mexendo do
-         jeito certo; quando ele chega, a correcao e suave, sem pulo.
-         Vida/morte/pele continuam confirmadas pelo anfitriao. */
+      /* Convidado NAO simula animal: desenha exatamente os animais
+         do anfitriao, interpolando posicao e angulo do snapshot
+         (com a velocidade dele quando o pacote atrasa, igual ao
+         boneco dos cacadores). E o mesmo bicho, no mesmo lugar,
+         virado pra mesma direcao que o anfitriao ve — sem andar
+         de lado e sem animal que so existe numa tela. */
       let s = X.current,
         playing = Ta.current === "playing",
-        agora = Date.now(),
-        inCamp = Ua(s.px, s.py),
-        correndo = !!(s.sprintHeld || s.keys.has("shift"));
+        agora = Date.now();
       for (let a of s.animals) {
         a.hitFlash = Math.max(0, a.hitFlash - dt);
         if (a.state === "dead") a.deathT -= dt;
-        if (a.state !== "dead" && Math.hypot(a.x - s.px, a.y - s.py) > 2200) {
-          /* Longe: so acompanha o snapshot (minimapa/mapa), sem
-             simular nem interpolar centenas de replicas no celular. */
-          a.x = a.tx ?? a.x, a.y = a.ty ?? a.y, a.buf = [], a.sx = null, a.sy = null;
-          a.authX = a.x, a.authY = a.y, a.pvx = 0, a.pvy = 0;
-          a.predOx = a.predOy = a.predTx = a.predTy = 0;
-          continue;
-        }
-        if (a.authX === void 0) a.authX = a.x, a.authY = a.y;
-        if (a.pvx === void 0) a.pvx = a.svx || 0, a.pvy = a.svy || 0;
-        /* Posicao oficial (interpolada entre snapshots). */
-        if (a.buf && a.buf.length) {
-          let px = a.x, py = a.y;
-          mpSmoothEnt(a, dt, agora);
-          a.authX = a.x, a.authY = a.y, a.x = px, a.y = py;
-        } else {
-          let gx = a.tx ?? a.authX, gy = a.ty ?? a.authY, k = Math.min(1, dt * 2.5);
-          a.authX += (gx - a.authX) * k, a.authY += (gy - a.authY) * k;
-          if (a.tang !== void 0) {
-            let d = a.tang - a.angle;
-            while (d > Math.PI) d -= Math.PI * 2;
-            while (d < -Math.PI) d += Math.PI * 2;
-            a.angle += d * Math.min(1, dt * 8);
-          }
-        }
-        let stale = agora - (a._snapAt || 0),
-          dx = s.px - a.x, dy = s.py - a.y,
-          d = Math.hypot(dx, dy) || 1,
-          wantX = 0, wantY = 0, rate = 3;
-        if (a.state !== "dead" && playing) {
-          let sp = a.sp, wounded = a.hp < sp.hp,
-            detect = sp.detectRange * (s.crouch ? 0.45 : 1) * (correndo ? 1.3 : 1),
-            aggro = sp.aggroRange * (wounded ? 0.9 : 0.62) * (s.crouch ? 0.6 : 1),
-            mayCharge = !a.herd || herdMayCharge(a, s.px, s.py);
-          if (!inCamp && sp.chaseSpeed > 0 && mayCharge && (a.state === "chase" || (wounded || ca[sp.rarity] >= 3) && d < aggro)) {
-            if (d > 620 && stale < 700) wantX = a.svx || 0, wantY = a.svy || 0;
-            else if (d > sp.size + 34) wantX = dx / d * sp.chaseSpeed * 0.88, wantY = dy / d * sp.chaseSpeed * 0.88;
-            rate = 5.5;
-          } else if (a.state === "flee" || (sp.behavior === "prey" || a.herd && !mayCharge) && !inCamp && (d < detect || agora < (a.predFleeUntil || 0) && d < detect + 190)) {
-            if (d < detect) a.predFleeUntil = agora + 1900;
-            if (d > detect + 260 && stale < 700) wantX = a.svx || 0, wantY = a.svy || 0;
-            else {
-              let away = Math.atan2(a.y - s.py, a.x - s.px) + Math.sin(s.time * 2.6 + a.seed) * 0.3;
-              wantX = Math.cos(away) * sp.fleeSpeed * 0.65, wantY = Math.sin(away) * sp.fleeSpeed * 0.65;
-            }
-            rate = 5.5;
-          } else if (a.state === "wander") {
-            let spd = Math.hypot(a.svx || 0, a.svy || 0);
-            if (spd > 4) {
-              let ang = Math.atan2(a.svy, a.svx) + (stale > 900 ? Math.sin(s.time * 0.35 + a.seed) * 0.55 : 0),
-                w = Math.max(sp.wanderSpeed, Math.min(spd, sp.wanderSpeed * 1.6));
-              wantX = Math.cos(ang) * w, wantY = Math.sin(ang) * w;
-            } else if (stale > 1500) {
-              let ang = a.angle + Math.sin(s.time * 0.3 + a.seed) * 0.8;
-              wantX = Math.cos(ang) * sp.wanderSpeed, wantY = Math.sin(ang) * sp.wanderSpeed;
-            }
-          }
-        }
-        let k = Math.min(1, dt * rate);
-        a.pvx += (wantX - a.pvx) * k, a.pvy += (wantY - a.pvy) * k;
         let ox = a.x, oy = a.y;
-        if (a.state !== "dead") a.x += a.pvx * dt, a.y += a.pvy * dt;
-        else a.pvx = 0, a.pvy = 0;
-        /* Correcao pra posicao oficial: forte com snapshot fresco,
-           fraca com snapshot atrasado (a simulacao local manda), e
-           sempre deslizando — nunca teleporta, salvo erro absurdo
-           (bicho renasceu/migrou do outro lado do mapa). */
-        let errX = a.authX - a.x, errY = a.authY - a.y, err = Math.hypot(errX, errY);
-        if (err > 720) a.x = a.authX, a.y = a.authY;
-        else {
-          let corr = a.state === "dead" ? 3 : stale < 280 ? 9 : stale < 700 ? 4.5 : stale < 1600 ? 0.9 : 0.25,
-            lead = Math.min(0.14, 1 / corr),
-            kk = 1 - Math.exp(-dt * corr);
-          let cx2 = (errX + a.pvx * lead) * kk, cy2 = (errY + a.pvy * lead) * kk,
-            cLen = Math.hypot(cx2, cy2), cMax = Math.max(2.4, dt * 430);
-          if (cLen > cMax) cx2 *= cMax / cLen, cy2 *= cMax / cLen;
-          a.x += cx2, a.y += cy2;
-        }
-        /* Nao entra no acampamento nem sai do mundo na previsao. */
-        let campD = Math.hypot(a.x - L.x, a.y - L.y), campMin = L.r + a.sp.size + 8;
-        if (campD > 0.01 && campD < campMin) a.x = L.x + (a.x - L.x) / campD * campMin, a.y = L.y + (a.y - L.y) / campD * campMin;
-        a.x = Math.max(40, Math.min(ye - 40, a.x)), a.y = Math.max(40, Math.min(ye - 40, a.y));
-        if (a.predTx || a.predTy || a.predOx || a.predOy) {
-          /* Empurrao do golpe: aplica so a variacao do deslocamento,
-             senao ele somava de novo a cada frame e empurrava longe. */
-          let volta = Math.exp(-dt * 2.4), ko = Math.min(1, dt * 11),
-            nox = (a.predOx || 0) + ((a.predTx || 0) - (a.predOx || 0)) * ko,
-            noy = (a.predOy || 0) + ((a.predTy || 0) - (a.predOy || 0)) * ko;
-          if (a.state !== "dead") a.x += nox - (a.predOx || 0), a.y += noy - (a.predOy || 0);
-          a.predOx = nox, a.predOy = noy;
-          a.predTx = (a.predTx || 0) * volta, a.predTy = (a.predTy || 0) * volta;
+        if (a.predDead && agora < (a.predDeadUntil || 0)) {
+          a.x = a.predX ?? a.x, a.y = a.predY ?? a.y, a.vx = 0, a.vy = 0;
+        } else {
+          if (a.predDead) a.predDead = !1;
+          if (a.buf && a.buf.length) mpSmoothEnt(a, dt, agora);
+          else if (a.tx !== void 0) {
+            let k = Math.min(1, dt * 6);
+            a.x += (a.tx - a.x) * k, a.y += (a.ty - a.y) * k;
+            if (a.tang !== void 0) {
+              let d = a.tang - a.angle;
+              while (d > Math.PI) d -= Math.PI * 2;
+              while (d < -Math.PI) d += Math.PI * 2;
+              a.angle += d * Math.min(1, dt * 8);
+            }
+          }
+          a.vx = a.state === "dead" ? 0 : a.svx || 0, a.vy = a.state === "dead" ? 0 : a.svy || 0;
         }
         let moved = Math.hypot(a.x - ox, a.y - oy);
-        if (moved > 0.4) a.gait += moved * 0.055;
-        let pvSpd = Math.hypot(a.pvx, a.pvy);
-        if (a.state !== "dead" && pvSpd > 14 && (stale > 280 || a.state === "chase" || a.state === "flee")) {
-          let da = Math.atan2(a.pvy, a.pvx) - a.angle;
-          while (da > Math.PI) da -= Math.PI * 2;
-          while (da < -Math.PI) da += Math.PI * 2;
-          a.angle += da * Math.min(1, dt * 7);
-        }
-        a.vx = a.pvx, a.vy = a.pvy;
+        if (moved > 0.05 && a.state !== "dead") a.gait += moved * 0.055;
         if (playing && a.state !== "dead" && ca[a.sp.rarity] >= 4) {
           let dd = Math.hypot(a.x - s.px, a.y - s.py);
           if (dd < 1050 && !a.announced) a.announced = !0, P(a.sp.rarity === "Mítico" ? "Um ponto ciano pulsa no minimapa… um animal MÍTICO tá por perto!" : `Ponto dourado no minimapa: um ${a.sp.name.toLowerCase()} lendário entrou na área!`, "info"), I("growl");
           else if (dd > 1500) a.announced = !1;
         }
+      }
+      for (let h of s.horses) {
+        if (!h._rep || h.state !== "wild") continue;
+        let ox = h.x, oy = h.y;
+        if (h.buf && h.buf.length) mpSmoothEnt(h, dt, agora);
+        else if (h.tx !== void 0) {
+          let k = Math.min(1, dt * 6);
+          h.x += (h.tx - h.x) * k, h.y += (h.ty - h.y) * k;
+          if (h.tang !== void 0) h.angle = h.tang;
+        }
+        h.vx = h.svx || 0, h.vy = h.svy || 0;
+        let moved = Math.hypot(h.x - ox, h.y - oy);
+        if (moved > 0.05) h.gait += moved * 0.045;
       }
       if (s.animals.some(a => a.state === "dead" && a.deathT <= 0)) s.animals = s.animals.filter(a => a.state !== "dead" || a.deathT > 0);
       if (playing && gn.current === null && !Ua(s.px, s.py)) for (let a of s.animals) {
@@ -18667,6 +18669,8 @@ function Ig() {
         /* Mesmo convidado reconectando: mantem o lugar/cor dele e
            ressincroniza, sem duplicar jogador nem recompensa. */
         let p = m.players.get(conn._mpId);
+        p.conn = conn;
+        if (conn._guestKey) p.guestKey = conn._guestKey;
         if (msg.v !== mpVersao && !p.versaoAvisada) p.versaoAvisada = !0, P(`⚠️ ${mpCleanName(msg.name)} tá numa versão antiga do jogo (cache). Pede pra ele recarregar a página antes de entrar — senão trava e o tiro não pega.`, "bad");
         p.name = mpCleanName(msg.name), p.lastStateN = 0, mpApplyState(p, msg.st), p.lastSeen = Date.now();
         try {
@@ -18682,11 +18686,14 @@ function Ig() {
           conn.send({
             t: "snap",
             ts: Date.now(),
-            a: mpSnapList(!0)
+            a: mpSnapList(!0),
+            h: mpHorseList()
           });
           conn.send({
             t: "far",
-            a: mpSnapList(!1)
+            ts: Date.now(),
+            a: mpSnapList(!1),
+            h: mpHorseList()
           });
         } catch (e) {}
         mpBroadcast(mpPlayersMsg()), mpUiSync();
@@ -18714,6 +18721,7 @@ function Ig() {
           name: mpCleanName(msg.name),
           color: mpColors[m.colorSeq % mpColors.length],
           conn,
+          guestKey: conn._guestKey || "",
           isHost: !1,
           hurtCd: 0,
           claimN: 0,
@@ -18739,11 +18747,14 @@ function Ig() {
           conn.send({
             t: "snap",
             ts: Date.now(),
-            a: mpSnapList(!0)
+            a: mpSnapList(!0),
+            h: mpHorseList()
           });
           conn.send({
             t: "far",
-            a: mpSnapList(!1)
+            ts: Date.now(),
+            a: mpSnapList(!1),
+            h: mpHorseList()
           });
         } catch (e) {}
         P(`👥 ${p.name} entrou na sala!`, "good");
@@ -18753,7 +18764,8 @@ function Ig() {
       }
       let p = m.players.get(conn._mpId);
       if (!p) return;
-      p.lastSeen = Date.now();
+      p.lastSeen = Date.now(), p.conn = conn;
+      if (conn._guestKey) p.guestKey = conn._guestKey;
       if (msg.t === "state") {
         if (typeof msg.n === "number") {
           if (msg.n <= (p.lastStateN || 0)) return;
@@ -18765,6 +18777,21 @@ function Ig() {
       else if (msg.t === "shot") mpHostShot(p, msg);
       else if (msg.t === "hit") mpHostHit(p, msg, !1);
       else if (msg.t === "melee") mpHostHit(p, msg, !0);
+      else if (msg.t === "tameHorse" || msg.t === "releaseHorse") {
+        let breed = at.find(b => b.id === msg.breed);
+        if (breed && msg.t === "tameHorse") {
+          /* Convidado domou o selvagem compartilhado: ele sai do
+             mundo do anfitriao (e da tela de todo mundo) e vira o
+             domado dele, que os outros veem pela posicao dele. */
+          let h = X.current.horses.find(z => z.state === "wild" && z.breed.id === breed.id);
+          if (h && Math.hypot(h.x - (p.tx ?? h.x), h.y - (p.ty ?? h.y)) < 520) X.current.horses = X.current.horses.filter(z => z !== h), mpBroadcast({ t: "far", ts: Date.now(), a: mpSnapList(!1), h: mpHorseList() });
+        } else if (breed && !X.current.horses.some(z => z.state === "wild" && z.breed.id === breed.id)) {
+          let x = typeof msg.x === "number" && isFinite(msg.x) ? Math.max(90, Math.min(ye - 90, msg.x)) : breed && cavaloPontoBioma(breed)[0],
+            y = typeof msg.y === "number" && isFinite(msg.y) ? Math.max(90, Math.min(ye - 90, msg.y)) : cavaloPontoBioma(breed)[1];
+          X.current.horses.push(Pg(breed, x, y));
+          mpBroadcast({ t: "far", ts: Date.now(), a: mpSnapList(!1), h: mpHorseList() });
+        }
+      }
     },
     mpGuestMsg = msg => {
       let m = mpEnsure();
@@ -18791,6 +18818,7 @@ function Ig() {
           m.lastPlayersN = 0, m.lastSnapN = 0, m.lastFarN = 0, m.seenMsg.clear();
           if (m.pendingHits) m.pendingHits.clear();
           X.current.animals = [], X.current.herds = {}, m.rep.clear();
+          X.current.horses = X.current.horses.filter(h => h.state !== "wild");
           if (Ta.current !== "playing") rb();
           P(`👥 Você entrou na sala ${m.code} do ${mpCleanName(msg.hostName)}! Mesmo mapa, mesmos animais — e seu progresso veio com você.`, "good");
         }
@@ -18802,19 +18830,27 @@ function Ig() {
           if (msg.n <= m.lastSnapN) return;
           m.lastSnapN = msg.n;
         }
-        mpApplySnap(msg.a, msg.ts);
+        mpApplySnap(msg.a, msg.ts), mpApplyHorses(msg.h, msg.ts);
       } else if (msg.t === "far") {
         if (typeof msg.n === "number") {
           if (msg.n <= m.lastFarN) return;
           m.lastFarN = msg.n;
         }
-        mpApplyFar(msg.a);
+        mpApplyFar(msg.a, msg.ts), mpApplyHorses(msg.h, msg.ts);
       }
       else if (msg.t === "hurt") of(msg.dmg, msg.name, msg.x, msg.y);
       else if (msg.t === "kill") mpKillCredit(msg);
       else if (msg.t === "hitFx") {
         mpGuestHitAck(msg);
-        if (!msg.ackOnly) Re(msg.x, msg.y - 30, msg.crit ? `CRÍTICO -${msg.dmg}` : `-${msg.dmg}`, msg.crit ? "#ffb04a" : "#ffe9a8", msg.crit ? 21 : 16), Aa(msg.x, msg.y, "#a93226", 6, 110), I("hit");
+        let chaveAck = typeof msg.claimId === "string" ? msg.claimId + ":" + msg.hp + ":" + (msg.killed ? 1 : 0) : "";
+        if (!msg.ackOnly && !(chaveAck && m.ackSeen && m.ackSeen.has(chaveAck))) {
+          if (chaveAck) {
+            if (!m.ackSeen) m.ackSeen = new Set();
+            m.ackSeen.add(chaveAck);
+            if (m.ackSeen.size > 200) m.ackSeen.delete(m.ackSeen.values().next().value);
+          }
+          Re(msg.x, msg.y - 30, msg.crit ? `CRÍTICO -${msg.dmg}` : `-${msg.dmg}`, msg.crit ? "#ffb04a" : "#ffe9a8", msg.crit ? 21 : 16), Aa(msg.x, msg.y, "#a93226", 6, 110), I("hit");
+        }
       }
       else if (msg.t === "shotFx") mpSpawnShotFx(msg.x, msg.y, msg.aim, msg.weapon);
       else if (msg.t === "feed") P(msg.text, msg.kind || "info");
@@ -18831,7 +18867,8 @@ function Ig() {
     mpGuestToSolo = () => {
       let m = mpEnsure(),
         s = X.current;
-      for (let a of s.animals) a.herd = 0, a.homeX = a.x, a.homeY = a.y, a.tx = a.x, a.ty = a.y;
+      for (let a of s.animals) a.herd = 0, a.homeX = a.x, a.homeY = a.y, a.tx = a.x, a.ty = a.y, a.buf = [], a.predDead = !1;
+      s.horses = s.horses.filter(h => !(h._rep && h.state === "wild"));
       m.rep.clear();
     },
     mpFail = text => {
@@ -18894,7 +18931,7 @@ function Ig() {
     mpRand = n => Array.from({
       length: n
     }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join(""),
-    mpQos = msg => ["welcome", "full", "kill", "hostLeft", "feed", "hello", "bye", "hit", "melee", "shot", "hurt", "hitFx", "probe", "hostHere"].includes(msg.t) ? 1 : 0,
+    mpQos = msg => ["welcome", "full", "kill", "hostLeft", "feed", "hello", "bye", "hit", "melee", "shot", "hurt", "hitFx", "probe", "hostHere", "tameHorse", "releaseHorse"].includes(msg.t) ? 1 : 0,
     mpNetState = () => {
       let m = mpEnsure();
       if (!m.net) m.net = {
@@ -20026,7 +20063,8 @@ function Ig() {
         if (p.horse && p.horse.tx !== void 0) mpSmoothEnt(p.horse, dtReal, agora);
       }
       if (m.mode === "guest") {
-        if (agora >= (m.nextHorseAt || 0)) m.nextHorseAt = agora + 3500, cavalosSincronizar();
+        /* Cavalo selvagem vem do anfitriao no snapshot; nada de
+           ciclo proprio no convidado. */
         if (agora >= (m.nextStateAt || 0)) {
           m.nextStateAt = agora + 62;
           if (m.conn && m.conn.open) try {
@@ -20044,7 +20082,7 @@ function Ig() {
             }
           } catch (e) {}
         }
-        if (m.pendingHits && m.pendingHits.size && m.conn && m.conn.open) {
+        if (m.pendingHits && m.pendingHits.size) {
           /* Acerto sem confirmacao do anfitriao e reenviado algumas
              vezes: um pacote perdido no relay nao pode deixar o
              bicho vivo com a barra vazia. Ele ignora repetido pelo
@@ -20057,7 +20095,7 @@ function Ig() {
             if (agora < pend.nextAt) continue;
             pend.tries += 1, pend.nextAt = agora + (pend.fatal && pend.tries > 9 ? 1000 : 450);
             pend.msg.x = Math.round(X.current.px), pend.msg.y = Math.round(X.current.py);
-            try { m.conn.send(pend.msg); } catch (e) {}
+            mpGuestSend(pend.msg);
           }
         }
         if (Date.now() - m.lastHostMsg > 22000) mpHostGone("Perdi o contato com o anfitrião e a sala fechou. Você voltou pro solo — seu progresso tá salvo.");
@@ -20073,11 +20111,14 @@ function Ig() {
       if (m.players.size && agora >= (m.nextSnapAt || 0)) m.nextSnapAt = agora + 100, mpBroadcast({
         t: "snap",
         ts: agora,
-        a: mpSnapList(!0)
+        a: mpSnapList(!0),
+        h: mpHorseList()
       });
-      if (m.players.size && agora >= (m.nextFarAt || 0)) m.nextFarAt = agora + 6000, mpBroadcast({
+      if (m.players.size && agora >= (m.nextFarAt || 0)) m.nextFarAt = agora + 2500, mpBroadcast({
         t: "far",
-        a: mpSnapList(!1)
+        ts: agora,
+        a: mpSnapList(!1),
+        h: mpHorseList()
       });
     },
     mpDrawRemotes = (l, view) => {
