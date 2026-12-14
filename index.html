@@ -16476,6 +16476,9 @@ function Ig() {
     lf = le((l, credit) => {
       let s = X.current;
       l.state = "dead", l.deathT = 7, l.vx = 0, l.vy = 0;
+      /* Morte sincroniza na hora, sem esperar o proximo snapshot:
+         quem ta na sala ve o bicho cair junto, nao parado de pe. */
+      if (mpIsHost() && mpEnsure().players.size) mpBroadcast({ t: "snap", ts: Date.now(), a: mpSnapList(!0) });
       let f = l.hits <= 1 ? "Perfeita" : l.hits === 2 ? "Boa" : "Comum",
         u = f === "Perfeita" ? 1.6 : f === "Boa" ? 1.2 : 1,
         b = Math.round(l.sp.peltValue * u);
@@ -16617,9 +16620,8 @@ function Ig() {
         if (y > Math.PI) y = Math.PI * 2 - y;
         if (y < 1.15) {
           if (mpIsGuest()) {
-            let m = mpEnsure();
-            if (m.conn && m.conn.open) try { m.conn.send({ t: "melee", animalId: f.id, shotId: m.myId + ":" + s, x: Math.round(l.px), y: Math.round(l.py) }); } catch (e) {}
-            f.hitFlash = 0.14, f.hp = Math.max(1, f.hp - 32), I("hit");
+            let sid = mpEnsure().myId + ":" + s;
+            mpGuestHit(f, 32, Math.cos(b), Math.sin(b), { t: "melee", animalId: f.id, shotId: sid, claimId: sid, x: Math.round(l.px), y: Math.round(l.py) });
           } else yo(f, 32, s, Math.cos(b) * 190, Math.sin(b) * 190);
         }
       }
@@ -17127,15 +17129,8 @@ function Ig() {
               tt2 = seg2 > 0 ? Math.max(0, Math.min(1, ((G.x - ox) * dx + (G.y - oy) * dy) / seg2)) : 0;
             if (Math.hypot(G.x - (ox + dx * tt2), G.y - (oy + dy * tt2)) < G.sp.size + 5) {
               if (mpIsGuest()) {
-                let m = mpEnsure();
-                if (m.conn && m.conn.open) try { m.conn.send({ t: "hit", animalId: G.id, weapon: R.weapon, shotId: R.shotId, claimId: R.claimId || R.shotId, x: Math.round(s.px), y: Math.round(s.py) }); } catch (e) {}
-                /* Resposta na hora no aparelho de quem atirou: antes o
-                   bicho so piscava/perdia vida quando o snapshot do
-                   anfitriao voltava, e o tiro parecia travado/sem
-                   pegar. O hp previsto e corrigido pelo snapshot
-                   (morte e pele continuam so com o anfitriao). */
-                G.hitFlash = 0.14, G.hp = Math.max(1, G.hp - R.damage), I("hit");
-                Aa(R.x, R.y, "#a93226", 4, 90);
+                let N = Math.hypot(R.vx, R.vy) || 1;
+                mpGuestHit(G, R.damage, R.vx / N, R.vy / N, { t: "hit", animalId: G.id, weapon: R.weapon, shotId: R.shotId, claimId: R.claimId || R.shotId, x: Math.round(s.px), y: Math.round(s.py) });
               } else {
                 let N = Math.hypot(R.vx, R.vy) || 1,
                   H = Math.random() < 0.18;
@@ -17796,13 +17791,13 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 4,
+  let mpVersao = 5,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
     mpEnsure = () => {
       if (!mpRef.current) mpRef.current = {
-        mode: "solo", code: "", conn: null, players: new Map(), rep: new Map(), guestConns: new Map(), credited: new Set(), killSeq: 0, net: null,
+        mode: "solo", code: "", conn: null, players: new Map(), rep: new Map(), guestConns: new Map(), credited: new Set(), killSeq: 0, net: null, pendingHits: new Map(),
         myId: "local", myName: "", myColor: mpColors[0], seq: 0, colorSeq: 0,
         status: "", error: "", stateT: 0, snapT: 0, farT: 0, horseT: 0, lastHostMsg: 0, joinTimer: 0, rosterSig: "", outSeq: 0, stateSeq: 0, lastPlayersN: 0, lastSnapN: 0, lastFarN: 0, seenMsg: new Set(), myVx: 0, myVy: 0, myPosT: 0, myPosX: null, myPosY: null
       };
@@ -18149,13 +18144,19 @@ function Ig() {
       let sig = [...m.players.values()].map(p => p.id + p.name + p.color).join("|");
       if (sig !== m.rosterSig) m.rosterSig = sig, mpUiSync();
     },
-    mpReplica = (id, spIdx, x, y) => {
+    mpReplica = (id, spIdx, x, y, presentes) => {
       let m = mpEnsure(),
         a = m.rep.get(id);
       if (!a) {
         a = $g(Je[spIdx] ?? Je[0], x, y);
         a.id = id, a.tx = x, a.ty = y, a._snapAt = 0, a.atrasoMin = 150;
         m.rep.set(id, a), X.current.animals.push(a);
+        if (presentes) presentes.add(a);
+      } else if (presentes && !presentes.has(a)) {
+        /* Replica tinha saido da tela (corpo previsto que sumiu,
+           filtro do far) mas o anfitriao ainda manda ela: volta
+           pra lista, senao o bicho fica invisivel/inatingivel. */
+        X.current.animals.push(a), presentes.add(a);
       }
       return a;
     },
@@ -18167,14 +18168,33 @@ function Ig() {
          mudanca de direcao virava congela-e-pula no animal, e o
          tiro parecia travado porque o bicho nao reagia liso. */
       let now = Date.now(),
-        senderTs = typeof ts === "number" && isFinite(ts) && Math.abs(now - ts) <= 86400000 ? ts : now;
+        senderTs = typeof ts === "number" && isFinite(ts) && Math.abs(now - ts) <= 86400000 ? ts : now,
+        presentes = new Set(X.current.animals);
       for (let e of list || []) {
         let [id, spIdx, x, y, ang, hp, st, vx = 0, vy = 0, herd = 0, deathT = 0] = e,
-          a = mpReplica(id, spIdx, x, y);
+          a = mpReplica(id, spIdx, x, y, presentes),
+          estado = mpStateNames[st] ?? "wander";
         if (hp < a.hp) a.hitFlash = 0.14;
-        a.sp = Je[spIdx] ?? a.sp, a.tx = x, a.ty = y, a.tang = ang / 50, a.hp = hp;
-        a.state = mpStateNames[st] ?? "wander", a.vx = vx, a.vy = vy, a.herd = herd ? 1 : 0;
-        a.deathT = deathT / 10, a._snapAt = now;
+        a.sp = Je[spIdx] ?? a.sp, a.tx = x, a.ty = y, a.tang = ang / 50;
+        if (estado === "dead") {
+          /* Morte confirmada pelo anfitriao: encerra a previsao e
+             o reenvio de acerto nesse bicho. */
+          a.predDead = !1, a.hp = Math.min(hp, 0), a.state = "dead", a.deathT = deathT / 10;
+          let m = mpEnsure();
+          if (m.pendingHits) for (let [cid, pend] of m.pendingHits) if (pend.animalId === id) m.pendingHits.delete(cid);
+        } else if (a.predDead && now < (a.predDeadUntil || 0)) {
+          /* Snapshot gerado antes do golpe fatal chegar no
+             anfitriao: mantem o bicho caido na previsao por um
+             instante, sem ressuscitar e cair de novo. Passado o
+             prazo sem confirmacao, o snapshot manda e ele levanta. */
+        } else {
+          a.predDead = !1, a.state = estado, a.deathT = deathT / 10;
+          /* Vida prevista nao volta pra cima por snapshot atrasado:
+             dentro da janela do golpe, vale a menor. */
+          a.hp = hp > a.hp && now < (a.predHpUntil || 0) ? a.hp : hp;
+        }
+        a.vx = vx, a.vy = vy, a.herd = herd ? 1 : 0;
+        a._snapAt = now;
         if (Math.hypot(a.x - x, a.y - y) > 900) a.x = x, a.y = y, a.angle = a.tang, a.buf = [], a.sx = null, a.sy = null;
         mpPushSnap(a, senderTs, now, x, y, vx, vy, a.tang);
       }
@@ -18182,17 +18202,68 @@ function Ig() {
     mpApplyFar = list => {
       let m = mpEnsure(),
         seen = new Set(),
-        now = Date.now();
+        now = Date.now(),
+        presentes = new Set(X.current.animals);
       for (let e of list || []) {
         let [id, spIdx, x, y, st] = e;
         seen.add(id);
-        let a = mpReplica(id, spIdx, x, y);
+        let a = mpReplica(id, spIdx, x, y, presentes);
         a.sp = Je[spIdx] ?? a.sp;
-        if (now - (a._snapAt || 0) > 1600) a.tx = x, a.ty = y, a.state = mpStateNames[st] ?? a.state, a.buf = [], a.sx = null, a.sy = null;
+        if (now - (a._snapAt || 0) > 1600 && !(a.predDead && now < (a.predDeadUntil || 0))) a.tx = x, a.ty = y, a.state = mpStateNames[st] ?? a.state, a.buf = [], a.sx = null, a.sy = null;
       }
       if (seen.size) {
         X.current.animals = X.current.animals.filter(a => seen.has(a.id));
         for (let id of [...m.rep.keys()]) if (!seen.has(id)) m.rep.delete(id);
+      }
+    },
+    mpGuestHit = (a, dmg, dirX, dirY, msg) => {
+      /* Acerto do convidado: manda pro anfitriao E reage na hora no
+         aparelho de quem atirou. Antes a vida prevista travava em 1
+         e a morte so vinha com a confirmacao: se o acerto se perdia
+         no relay ou o snapshot atrasava, o bicho ficava parado, com
+         a barra vazia, mas nao morria. Agora o golpe fatal derruba
+         na previsao, o bicho reage/foge na hora, e o acerto e
+         reenviado ate o anfitriao confirmar (ele ignora repetido
+         pelo claimId, sem dano dobrado). A pele continua so com a
+         confirmacao dele; se ele disser que o bicho segue vivo, a
+         replica levanta de novo com a vida real. */
+      let m = mpEnsure(),
+        s = X.current,
+        agora = Date.now();
+      if (m.conn && m.conn.open) try { m.conn.send(msg); } catch (e) {}
+      let claimId = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "";
+      if (claimId) {
+        if (!m.pendingHits) m.pendingHits = new Map();
+        m.pendingHits.set(claimId, { msg, animalId: a.id, tries: 0, nextAt: agora + 450, bornAt: agora });
+        if (m.pendingHits.size > 60) m.pendingHits.delete(m.pendingHits.keys().next().value);
+      }
+      a.hitFlash = 0.14;
+      a.hp = Math.max(0, a.hp - dmg);
+      a.predHpUntil = agora + 900;
+      a.predTx = Math.max(-80, Math.min(80, (a.predTx || 0) + dirX * 36));
+      a.predTy = Math.max(-80, Math.min(80, (a.predTy || 0) + dirY * 36));
+      Aa(a.x, a.y, "#a93226", 4, 90);
+      I("hit");
+      if (a.hp <= 0 && a.state !== "dead") {
+        a.state = "dead", a.deathT = 7, a.vx = 0, a.vy = 0;
+        a.predDead = !0, a.predDeadUntil = agora + 2600;
+        Aa(a.x, a.y, "#c9b48a", 12, 90);
+      } else if (a.state !== "dead") {
+        a.state = a.sp.behavior === "prey" || a.herd && !herdMayCharge(a, s.px, s.py) ? "flee" : "chase";
+      }
+    },
+    mpGuestHitAck = msg => {
+      /* Confirmacao do anfitriao: para de reenviar esse acerto e
+         acerta a replica com a verdade dele. */
+      let m = mpEnsure();
+      if (m.pendingHits && typeof msg.claimId === "string") m.pendingHits.delete(msg.claimId);
+      let a = typeof msg.animalId === "number" ? m.rep.get(msg.animalId) : null;
+      if (!a) return;
+      if (msg.killed) {
+        if (a.state !== "dead") a.state = "dead", a.deathT = Math.max(a.deathT || 0, 5);
+        a.predDead = !1, a.hp = Math.min(a.hp, 0);
+      } else if (typeof msg.hp === "number" && msg.hp > 0 && a.predDead) {
+        a.predDead = !1, a.state = "flee", a.deathT = 0, a.hp = msg.hp, a.predHpUntil = 0;
       }
     },
     mpGuestAnimalsTick = dt => {
@@ -18206,6 +18277,7 @@ function Ig() {
           /* Longe: so acompanha o snapshot (minimapa/mapa), sem
              interpolar 353 replicas todo frame no celular. */
           a.x = a.tx ?? a.x, a.y = a.ty ?? a.y, a.buf = [], a.sx = null, a.sy = null;
+          a.predOx = a.predOy = a.predTx = a.predTy = 0;
           continue;
         }
         let moved = 0;
@@ -18231,6 +18303,16 @@ function Ig() {
             while (d < -Math.PI) d += Math.PI * 2;
             a.angle += d * Math.min(1, dt * 8);
           }
+        }
+        if (a.predTx || a.predTy || a.predOx || a.predOy) {
+          /* Empurrao previsto do golpe: o bicho reage na hora no
+             aparelho de quem atirou e o deslocamento some conforme
+             o snapshot do anfitriao assume a posicao real. */
+          let k = Math.min(1, dt * 11), volta = Math.exp(-dt * 2.4);
+          a.predOx = (a.predOx || 0) + ((a.predTx || 0) - (a.predOx || 0)) * k;
+          a.predOy = (a.predOy || 0) + ((a.predTy || 0) - (a.predOy || 0)) * k;
+          a.predTx = (a.predTx || 0) * volta, a.predTy = (a.predTy || 0) * volta;
+          if (a.state !== "dead") a.x += a.predOx, a.y += a.predOy;
         }
         if (moved > 0.4) a.gait += moved * 0.055;
         if (playing && a.state !== "dead" && ca[a.sp.rarity] >= 4) {
@@ -18309,8 +18391,15 @@ function Ig() {
     },
     mpHostHit = (p, msg, melee) => {
       let s = X.current,
-        a = s.animals.find(z => z.id === msg.animalId);
-      if (!a || a.state === "dead" || p.dead) return;
+        a = s.animals.find(z => z.id === msg.animalId),
+        claim0 = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "";
+      if (!a || a.state === "dead") {
+        /* Bicho ja caiu (ou ja sumiu): confirma pro convidado parar
+           de reenviar o acerto e manter o corpo no chao. */
+        if (claim0) mpSendTo(p.id, { t: "hitFx", ackOnly: !0, claimId: claim0, animalId: msg.animalId, hp: 0, killed: !0, x: a ? Math.round(a.x) : Math.round(p.x ?? 0), y: a ? Math.round(a.y) : Math.round(p.y ?? 0), dmg: 0, crit: !1 });
+        return;
+      }
+      if (p.dead) return;
       /* Posicao de quem atirou: a que ele mandou no acerto (real, na
          hora do tiro), conferida contra a ultima posicao conhecida.
          Usar so a posicao suavizada do desenho (100-300ms atrasada)
@@ -18324,7 +18413,12 @@ function Ig() {
         claimKey = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "";
       if (claimKey) {
         if (!p.seenShots) p.seenShots = new Set();
-        if (p.seenShots.has(claimKey)) return;
+        if (p.seenShots.has(claimKey)) {
+          /* Reenvio do mesmo acerto (a confirmacao se perdeu): nao
+             da dano de novo, so confirma de novo com a vida real. */
+          mpSendTo(p.id, { t: "hitFx", ackOnly: !0, claimId: claimKey, animalId: a.id, hp: Math.max(0, Math.ceil(a.hp)), killed: a.state === "dead", x: Math.round(a.x), y: Math.round(a.y), dmg: 0, crit: !1 });
+          return;
+        }
       }
       if (now - (p.claimT || 0) > 1000) p.claimT = now, p.claimN = 0;
       if (++p.claimN > 45) return;
@@ -18354,6 +18448,9 @@ function Ig() {
       });
       mpSendTo(p.id, {
         t: "hitFx",
+        claimId: claimKey || null,
+        animalId: a.id,
+        hp: Math.max(0, Math.ceil(a.hp)),
         x: Math.round(a.x),
         y: Math.round(a.y),
         dmg: Math.round(dmg),
@@ -18498,6 +18595,7 @@ function Ig() {
         if (!m.conn || !m.conn._rtc) mpSigStop(), mpGuestPruneSocks();
         if (!reconectou) {
           m.lastPlayersN = 0, m.lastSnapN = 0, m.lastFarN = 0, m.seenMsg.clear();
+          if (m.pendingHits) m.pendingHits.clear();
           X.current.animals = [], X.current.herds = {}, m.rep.clear();
           if (Ta.current !== "playing") rb();
           P(`👥 Você entrou na sala ${m.code} do ${mpCleanName(msg.hostName)}! Mesmo mapa, mesmos animais — e seu progresso veio com você.`, "good");
@@ -18520,7 +18618,10 @@ function Ig() {
       }
       else if (msg.t === "hurt") of(msg.dmg, msg.name, msg.x, msg.y);
       else if (msg.t === "kill") mpKillCredit(msg);
-      else if (msg.t === "hitFx") Re(msg.x, msg.y - 30, msg.crit ? `CRÍTICO -${msg.dmg}` : `-${msg.dmg}`, msg.crit ? "#ffb04a" : "#ffe9a8", msg.crit ? 21 : 16), Aa(msg.x, msg.y, "#a93226", 6, 110), I("hit");
+      else if (msg.t === "hitFx") {
+        mpGuestHitAck(msg);
+        if (!msg.ackOnly) Re(msg.x, msg.y - 30, msg.crit ? `CRÍTICO -${msg.dmg}` : `-${msg.dmg}`, msg.crit ? "#ffb04a" : "#ffe9a8", msg.crit ? 21 : 16), Aa(msg.x, msg.y, "#a93226", 6, 110), I("hit");
+      }
       else if (msg.t === "shotFx") mpSpawnShotFx(msg.x, msg.y, msg.aim, msg.weapon);
       else if (msg.t === "feed") P(msg.text, msg.kind || "info");
       else if (msg.t === "hostLeft") mpHostGone("O anfitrião fechou a sala. Você voltou pro solo — seu progresso tá salvo do mesmo jeito.");
@@ -18531,6 +18632,7 @@ function Ig() {
       mpNetDisconnect(delayMs);
       mpRtcCleanup(delayMs);
       m.conn = null, m.players.clear(), m.guestConns.clear(), m.rosterSig = "", m.lastPlayersN = 0, m.seenMsg.clear();
+      if (m.pendingHits) m.pendingHits.clear();
     },
     mpGuestToSolo = () => {
       let m = mpEnsure(),
@@ -19736,6 +19838,19 @@ function Ig() {
               });
             }
           } catch (e) {}
+        }
+        if (m.pendingHits && m.pendingHits.size && m.conn && m.conn.open) {
+          /* Acerto sem confirmacao do anfitriao e reenviado algumas
+             vezes: um pacote perdido no relay nao pode deixar o
+             bicho vivo com a barra vazia. Ele ignora repetido pelo
+             claimId, entao reenviar nao da dano dobrado. */
+          for (let [cid, pend] of m.pendingHits) {
+            if (agora - pend.bornAt > 6000 || pend.tries >= 9) { m.pendingHits.delete(cid); continue; }
+            if (agora < pend.nextAt) continue;
+            pend.tries += 1, pend.nextAt = agora + 450;
+            pend.msg.x = Math.round(X.current.px), pend.msg.y = Math.round(X.current.py);
+            try { m.conn.send(pend.msg); } catch (e) {}
+          }
         }
         if (Date.now() - m.lastHostMsg > 22000) mpHostGone("Perdi o contato com o anfitrião e a sala fechou. Você voltou pro solo — seu progresso tá salvo.");
         return;
