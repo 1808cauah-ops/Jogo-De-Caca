@@ -16619,6 +16619,7 @@ function Ig() {
           if (mpIsGuest()) {
             let m = mpEnsure();
             if (m.conn && m.conn.open) try { m.conn.send({ t: "melee", animalId: f.id, shotId: m.myId + ":" + s, x: Math.round(l.px), y: Math.round(l.py) }); } catch (e) {}
+            f.hitFlash = 0.14, f.hp = Math.max(1, f.hp - 32), I("hit");
           } else yo(f, 32, s, Math.cos(b) * 190, Math.sin(b) * 190);
         }
       }
@@ -17128,6 +17129,12 @@ function Ig() {
               if (mpIsGuest()) {
                 let m = mpEnsure();
                 if (m.conn && m.conn.open) try { m.conn.send({ t: "hit", animalId: G.id, weapon: R.weapon, shotId: R.shotId, claimId: R.claimId || R.shotId, x: Math.round(s.px), y: Math.round(s.py) }); } catch (e) {}
+                /* Resposta na hora no aparelho de quem atirou: antes o
+                   bicho so piscava/perdia vida quando o snapshot do
+                   anfitriao voltava, e o tiro parecia travado/sem
+                   pegar. O hp previsto e corrigido pelo snapshot
+                   (morte e pele continuam so com o anfitriao). */
+                G.hitFlash = 0.14, G.hp = Math.max(1, G.hp - R.damage), I("hit");
                 Aa(R.x, R.y, "#a93226", 4, 90);
               } else {
                 let N = Math.hypot(R.vx, R.vy) || 1,
@@ -17789,7 +17796,7 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 3,
+  let mpVersao = 4,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
@@ -18056,7 +18063,11 @@ function Ig() {
         out = [];
       for (let a of s.animals) {
         if (nearOnly && !pts.some(pt => Math.hypot(a.x - pt.x, a.y - pt.y) <= 1400)) continue;
-        out.push(nearOnly ? [a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), Math.round(a.angle * 100), Math.ceil(a.hp), mpStateNames.indexOf(a.state), Math.round(a.vx), Math.round(a.vy), a.herd ? 1 : 0, Math.round(a.deathT * 10)] : [a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), mpStateNames.indexOf(a.state)]);
+        if (nearOnly) {
+          let e = [a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), Math.round(a.angle * 50), Math.ceil(a.hp), mpStateNames.indexOf(a.state), Math.round(a.vx), Math.round(a.vy), a.herd ? 1 : 0, Math.round(a.deathT * 10)];
+          while (e.length > 9 && !e[e.length - 1]) e.pop();
+          out.push(e);
+        } else out.push([a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), mpStateNames.indexOf(a.state)]);
       }
       return out;
     },
@@ -18143,21 +18154,29 @@ function Ig() {
         a = m.rep.get(id);
       if (!a) {
         a = $g(Je[spIdx] ?? Je[0], x, y);
-        a.id = id, a.tx = x, a.ty = y, a._snapAt = 0;
+        a.id = id, a.tx = x, a.ty = y, a._snapAt = 0, a.atrasoMin = 150;
         m.rep.set(id, a), X.current.animals.push(a);
       }
       return a;
     },
-    mpApplySnap = list => {
-      let now = Date.now();
+    mpApplySnap = (list, ts) => {
+      /* Animal do convidado usa o MESMO buffer de interpolacao do
+         boneco dos jogadores (mpPushSnap/mpSmoothEnt), com o relogio
+         de quem mandou. Antes era dead reckoning pela hora de
+         chegada: cada snapshot atrasado/perdido (QoS0 no relay) ou
+         mudanca de direcao virava congela-e-pula no animal, e o
+         tiro parecia travado porque o bicho nao reagia liso. */
+      let now = Date.now(),
+        senderTs = typeof ts === "number" && isFinite(ts) && Math.abs(now - ts) <= 86400000 ? ts : now;
       for (let e of list || []) {
-        let [id, spIdx, x, y, ang, hp, st, vx, vy, herd, deathT] = e,
+        let [id, spIdx, x, y, ang, hp, st, vx = 0, vy = 0, herd = 0, deathT = 0] = e,
           a = mpReplica(id, spIdx, x, y);
         if (hp < a.hp) a.hitFlash = 0.14;
-        a.sp = Je[spIdx] ?? a.sp, a.tx = x, a.ty = y, a.tang = ang / 100, a.hp = hp;
+        a.sp = Je[spIdx] ?? a.sp, a.tx = x, a.ty = y, a.tang = ang / 50, a.hp = hp;
         a.state = mpStateNames[st] ?? "wander", a.vx = vx, a.vy = vy, a.herd = herd ? 1 : 0;
         a.deathT = deathT / 10, a._snapAt = now;
-        if (Math.hypot(a.x - x, a.y - y) > 900) a.x = x, a.y = y, a.angle = a.tang;
+        if (Math.hypot(a.x - x, a.y - y) > 900) a.x = x, a.y = y, a.angle = a.tang, a.buf = [], a.sx = null, a.sy = null;
+        mpPushSnap(a, senderTs, now, x, y, vx, vy, a.tang);
       }
     },
     mpApplyFar = list => {
@@ -18169,7 +18188,7 @@ function Ig() {
         seen.add(id);
         let a = mpReplica(id, spIdx, x, y);
         a.sp = Je[spIdx] ?? a.sp;
-        if (now - (a._snapAt || 0) > 1600) a.tx = x, a.ty = y, a.state = mpStateNames[st] ?? a.state;
+        if (now - (a._snapAt || 0) > 1600) a.tx = x, a.ty = y, a.state = mpStateNames[st] ?? a.state, a.buf = [], a.sx = null, a.sy = null;
       }
       if (seen.size) {
         X.current.animals = X.current.animals.filter(a => seen.has(a.id));
@@ -18178,41 +18197,43 @@ function Ig() {
     },
     mpGuestAnimalsTick = dt => {
       let s = X.current,
-        playing = Ta.current === "playing";
+        playing = Ta.current === "playing",
+        agora = Date.now();
       for (let a of s.animals) {
         a.hitFlash = Math.max(0, a.hitFlash - dt);
-        if (a.state === "dead") {
-          a.deathT -= dt;
-          continue;
-        }
-        if (Math.hypot(a.x - s.px, a.y - s.py) > 2200) {
+        if (a.state === "dead") a.deathT -= dt;
+        if (a.state !== "dead" && Math.hypot(a.x - s.px, a.y - s.py) > 2200) {
           /* Longe: so acompanha o snapshot (minimapa/mapa), sem
              interpolar 353 replicas todo frame no celular. */
-          a.x = a.tx ?? a.x, a.y = a.ty ?? a.y;
+          a.x = a.tx ?? a.x, a.y = a.ty ?? a.y, a.buf = [], a.sx = null, a.sy = null;
           continue;
         }
-        let idade = Math.max(0, (Date.now() - (a._snapAt || 0)) / 1000),
-          escala = idade < 0.4 ? 1 : Math.max(0, 1 - (idade - 0.4) * 2.5),
-          gx = (a.tx ?? a.x) + (a.vx || 0) * Math.min(idade, 0.28),
-          gy = (a.ty ?? a.y) + (a.vy || 0) * Math.min(idade, 0.28),
-          k = Math.min(1, dt * 9),
-          ox = a.x,
-          oy = a.y,
-          mx = (a.vx || 0) * escala * dt + (gx - a.x) * k,
-          my = (a.vy || 0) * escala * dt + (gy - a.y) * k,
-          ml = Math.hypot(mx, my),
-          teto = (Math.hypot(a.vx || 0, a.vy || 0) * 1.7 + 280) * dt;
-        if (ml > teto && ml > 0) mx *= teto / ml, my *= teto / ml;
-        a.x += mx, a.y += my;
-        let moved = Math.hypot(a.x - ox, a.y - oy);
-        if (moved > 0.4) a.gait += moved * 0.055;
-        if (a.tang !== void 0) {
-          let d = a.tang - a.angle;
-          while (d > Math.PI) d -= Math.PI * 2;
-          while (d < -Math.PI) d += Math.PI * 2;
-          a.angle += d * Math.min(1, dt * 8);
+        let moved = 0;
+        if (a.buf && a.buf.length) {
+          /* Interpolacao entre snapshots pelo relogio do anfitriao
+             (igual ao boneco dos jogadores): snapshot atrasado,
+             perdido ou em rajada nao congela nem teleporta o bicho;
+             se o buffer secar, ele continua na velocidade e freia. */
+          moved = mpSmoothEnt(a, dt, agora);
+        } else {
+          /* Sem snapshot recente (so o far de 6s): desliza pro ponto
+             do minimapa em vez de pular. */
+          let gx = a.tx ?? a.x,
+            gy = a.ty ?? a.y,
+            k = Math.min(1, dt * 2.5),
+            ox = a.x,
+            oy = a.y;
+          a.x += (gx - a.x) * k, a.y += (gy - a.y) * k;
+          moved = Math.hypot(a.x - ox, a.y - oy);
+          if (a.tang !== void 0) {
+            let d = a.tang - a.angle;
+            while (d > Math.PI) d -= Math.PI * 2;
+            while (d < -Math.PI) d += Math.PI * 2;
+            a.angle += d * Math.min(1, dt * 8);
+          }
         }
-        if (playing && ca[a.sp.rarity] >= 4) {
+        if (moved > 0.4) a.gait += moved * 0.055;
+        if (playing && a.state !== "dead" && ca[a.sp.rarity] >= 4) {
           let d = Math.hypot(a.x - s.px, a.y - s.py);
           if (d < 1050 && !a.announced) a.announced = !0, P(a.sp.rarity === "Mítico" ? "Um ponto ciano pulsa no minimapa… um animal MÍTICO tá por perto!" : `Ponto dourado no minimapa: um ${a.sp.name.toLowerCase()} lendário entrou na área!`, "info"), I("growl");
           else if (d > 1500) a.announced = !1;
@@ -18369,6 +18390,7 @@ function Ig() {
           conn.send(mpPlayersMsg());
           conn.send({
             t: "snap",
+            ts: Date.now(),
             a: mpSnapList(!0)
           });
           conn.send({
@@ -18425,6 +18447,7 @@ function Ig() {
           conn.send(mpPlayersMsg());
           conn.send({
             t: "snap",
+            ts: Date.now(),
             a: mpSnapList(!0)
           });
           conn.send({
@@ -18487,7 +18510,7 @@ function Ig() {
           if (msg.n <= m.lastSnapN) return;
           m.lastSnapN = msg.n;
         }
-        mpApplySnap(msg.a);
+        mpApplySnap(msg.a, msg.ts);
       } else if (msg.t === "far") {
         if (typeof msg.n === "number") {
           if (msg.n <= m.lastFarN) return;
@@ -18575,7 +18598,7 @@ function Ig() {
     mpRand = n => Array.from({
       length: n
     }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join(""),
-    mpQos = msg => ["welcome", "full", "kill", "hostLeft", "feed", "hello", "bye", "hit", "melee", "shot", "hurt", "probe", "hostHere"].includes(msg.t) ? 1 : 0,
+    mpQos = msg => ["welcome", "full", "kill", "hostLeft", "feed", "hello", "bye", "hit", "melee", "shot", "hurt", "hitFx", "probe", "hostHere"].includes(msg.t) ? 1 : 0,
     mpNetState = () => {
       let m = mpEnsure();
       if (!m.net) m.net = {
@@ -19620,7 +19643,7 @@ function Ig() {
         e.x = e.tx, e.y = e.ty;
         return Math.hypot(e.x - ox, e.y - oy);
       }
-      let atraso = Math.max(100, Math.min(300, 60 + (e.jitter || 0) * 1.6)),
+      let atraso = Math.max(e.atrasoMin || 100, Math.min(420, 60 + (e.jitter || 0) * 1.6)),
         rt = agora - (e.minOff || 0) - atraso,
         buf = e.buf,
         primeiro = buf[0],
@@ -19724,8 +19747,9 @@ function Ig() {
           sig = msg.list.map(e => [e.id, e.st.x, e.st.y, e.st.aim, e.st.crouch, e.st.mounted, e.st.dead, e.st.hpFrac, e.st.weapon, e.st.sprint, e.st.bush, e.st.dailyDone, e.st.horse ? e.st.horse.x + "," + e.st.horse.y : ""].join(",")).join("|");
         if (sig !== m.lastPlayersSig || agora - (m.lastPlayersSentAt || 0) > 1000) m.lastPlayersSig = sig, m.lastPlayersSentAt = agora, mpBroadcast(msg);
       }
-      if (m.players.size && agora >= (m.nextSnapAt || 0)) m.nextSnapAt = agora + 200, mpBroadcast({
+      if (m.players.size && agora >= (m.nextSnapAt || 0)) m.nextSnapAt = agora + 100, mpBroadcast({
         t: "snap",
+        ts: agora,
         a: mpSnapList(!0)
       });
       if (m.players.size && agora >= (m.nextFarAt || 0)) m.nextFarAt = agora + 6000, mpBroadcast({
@@ -19923,7 +19947,11 @@ function Ig() {
     z.observe(s);
     let q = te => {
       u = requestAnimationFrame(q);
-      let C = Math.max(0, Math.min(0.033, (te - b) / 1000));
+      /* Convidado nao simula o mundo, entao pode usar o dt real ate
+         50ms: com o teto de 33ms, qualquer engasgo de frame no
+         celular dele deixava bala e animal em camera lenta
+         (tiro "travado"), mesmo com a rede em dia. */
+      let C = Math.max(0, Math.min(mpIsGuest() ? 0.05 : 0.033, (te - b) / 1000));
       b = te;
       let R = X.current,
         v = bf.current;
