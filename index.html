@@ -17787,7 +17787,7 @@ function Ig() {
       if (!mpRef.current) mpRef.current = {
         mode: "solo", code: "", conn: null, players: new Map(), rep: new Map(), guestConns: new Map(), credited: new Set(), killSeq: 0, net: null,
         myId: "local", myName: "", myColor: mpColors[0], seq: 0, colorSeq: 0,
-        status: "", error: "", stateT: 0, snapT: 0, farT: 0, horseT: 0, lastHostMsg: 0, joinTimer: 0, rosterSig: ""
+        status: "", error: "", stateT: 0, snapT: 0, farT: 0, horseT: 0, lastHostMsg: 0, joinTimer: 0, rosterSig: "", outSeq: 0, stateSeq: 0, lastPlayersN: 0, seenMsg: new Set(), myVx: 0, myVy: 0, myPosT: 0, myPosX: null, myPosY: null
       };
       return mpRef.current;
     },
@@ -17823,10 +17823,24 @@ function Ig() {
     },
     mpMyState = () => {
       let s = X.current,
-        dom = s.horses.find(hh => hh.state !== "wild") ?? null;
+        m = mpEnsure(),
+        dom = s.horses.find(hh => hh.state !== "wild") ?? null,
+        agora = Date.now();
+      if (m.myPosX !== null && agora - m.myPosT >= 30) {
+        let dtv = (agora - m.myPosT) / 1000;
+        if (dtv > 1) m.myVx = 0, m.myVy = 0;
+        else {
+          m.myVx = (s.px - m.myPosX) / dtv, m.myVy = (s.py - m.myPosY) / dtv;
+          let sp = Math.hypot(m.myVx, m.myVy);
+          if (sp > 750) m.myVx *= 750 / sp, m.myVy *= 750 / sp;
+        }
+        m.myPosX = s.px, m.myPosY = s.py, m.myPosT = agora;
+      } else if (m.myPosX === null) m.myPosX = s.px, m.myPosY = s.py, m.myPosT = agora;
       return {
         x: Math.round(s.px),
         y: Math.round(s.py),
+        vx: Math.round(m.myVx),
+        vy: Math.round(m.myVy),
         aim: +s.aimAngle.toFixed(3),
         facing: +s.facing.toFixed(3),
         crouch: !!s.crouch,
@@ -17842,6 +17856,8 @@ function Ig() {
           name: dom.name,
           x: Math.round(dom.x),
           y: Math.round(dom.y),
+          vx: Math.round(s.mountedId !== null ? m.myVx : Math.max(-750, Math.min(750, dom.vx || 0))),
+          vy: Math.round(s.mountedId !== null ? m.myVy : Math.max(-750, Math.min(750, dom.vy || 0))),
           angle: +dom.angle.toFixed(3),
           gait: +dom.gait.toFixed(2),
           saddle: dom.saddleTier
@@ -17851,7 +17867,19 @@ function Ig() {
     mpApplyState = (p, st) => {
       if (!st || typeof st !== "object") return;
       let num = (v, d) => typeof v === "number" && isFinite(v) ? v : d;
-      p.tx = Math.max(0, Math.min(ye, num(st.x, p.tx ?? L.x))), p.ty = Math.max(0, Math.min(ye, num(st.y, p.ty ?? L.y)));
+      let novoTx = Math.max(0, Math.min(ye, num(st.x, p.tx ?? L.x))),
+        novoTy = Math.max(0, Math.min(ye, num(st.y, p.ty ?? L.y))),
+        agora = Date.now();
+      if (typeof st.vx === "number" && isFinite(st.vx) && typeof st.vy === "number" && isFinite(st.vy)) p.vx = Math.max(-750, Math.min(750, st.vx)), p.vy = Math.max(-750, Math.min(750, st.vy));
+      else if (p.tx !== void 0 && p.txAt && agora - p.txAt >= 25 && agora - p.txAt <= 1000) {
+        let dtv = (agora - p.txAt) / 1000,
+          ivx = (novoTx - p.tx) / dtv,
+          ivy = (novoTy - p.ty) / dtv,
+          sp = Math.hypot(ivx, ivy);
+        if (sp > 750) ivx *= 750 / sp, ivy *= 750 / sp;
+        p.vx = (p.vx || 0) * 0.35 + ivx * 0.65, p.vy = (p.vy || 0) * 0.35 + ivy * 0.65;
+      }
+      p.tx = novoTx, p.ty = novoTy, p.txAt = agora;
       if (p.x === void 0) p.x = p.tx, p.y = p.ty;
       p.aim = num(st.aim, p.aim ?? 0), p.facing = num(st.facing, p.facing ?? 0);
       p.crouch = !!st.crouch, p.mounted = !!st.mounted, p.dead = !!st.dead;
@@ -17865,7 +17893,8 @@ function Ig() {
           seed: Math.random() * 100
         });
         hh.breed = st.horse.breed, hh.name = typeof st.horse.name === "string" ? st.horse.name.slice(0, 24) : "Cavalo";
-        hh.tx = num(st.horse.x, hh.x), hh.ty = num(st.horse.y, hh.y), hh.angle = num(st.horse.angle, hh.angle ?? 0);
+        hh.tx = num(st.horse.x, hh.x), hh.ty = num(st.horse.y, hh.y), hh.txAt = agora, hh.angle = num(st.horse.angle, hh.angle ?? 0);
+        if (typeof st.horse.vx === "number" && isFinite(st.horse.vx) && typeof st.horse.vy === "number" && isFinite(st.horse.vy)) hh.vx = Math.max(-750, Math.min(750, st.horse.vx)), hh.vy = Math.max(-750, Math.min(750, st.horse.vy));
         hh.gait = num(st.horse.gait, hh.gait ?? 0), hh.saddle = Math.max(0, Math.min(3, Math.floor(num(st.horse.saddle, 0))));
       } else p.horse = null;
       p.lastSeen = Date.now();
@@ -17915,14 +17944,27 @@ function Ig() {
     },
     mpBroadcast = (msg, exceptId) => {
       if (!mpIsHost()) return;
-      for (let p of mpEnsure().players.values()) if (p.conn && p.conn._rtc && p.id !== exceptId) try {
+      let m = mpEnsure();
+      if (msg.n === void 0) msg.n = ++m.outSeq;
+      for (let p of m.players.values()) if (p.conn && p.conn._rtc && p.id !== exceptId) try {
         p.conn.send(msg);
       } catch (e) {}
+      let qos = mpQos(msg),
+        brokers = [],
+        desconhecido = !1;
+      for (let p of m.players.values()) {
+        if (p.id === exceptId) continue;
+        if (qos === 0 && p.conn && p.conn._rtc && p.conn.open) continue;
+        if (p.conn && p.conn._broker !== void 0) {
+          if (!brokers.includes(p.conn._broker)) brokers.push(p.conn._broker);
+        } else if (!(p.conn && p.conn._rtc)) desconhecido = !0;
+      }
+      if (!brokers.length && !desconhecido) return;
       mpPublish(mpTopic(mpNetState().code, "all"), {
         from: "host",
         except: exceptId || null,
         msg
-      }, mpQos(msg));
+      }, qos, desconhecido ? null : brokers);
     },
     mpFeed = (text, kind, exceptId) => mpBroadcast({
       t: "feed",
@@ -17993,6 +18035,7 @@ function Ig() {
       let m = mpEnsure();
       return {
         t: "players",
+        n: ++m.outSeq,
         list: [{
           id: "host",
           name: m.myName,
@@ -18007,6 +18050,8 @@ function Ig() {
           st: {
             x: Math.round(p.tx ?? p.x ?? L.x),
             y: Math.round(p.ty ?? p.y ?? L.y),
+            vx: Math.round(p.vx || 0),
+            vy: Math.round(p.vy || 0),
             aim: p.aim ?? 0,
             facing: p.facing ?? 0,
             crouch: !!p.crouch,
@@ -18022,6 +18067,8 @@ function Ig() {
               name: p.horse.name,
               x: Math.round(p.horse.tx ?? p.horse.x),
               y: Math.round(p.horse.ty ?? p.horse.y),
+              vx: Math.round(p.horse.vx || 0),
+              vy: Math.round(p.horse.vy || 0),
               angle: p.horse.angle ?? 0,
               gait: p.horse.gait ?? 0,
               saddle: p.horse.saddle ?? 0
@@ -18030,9 +18077,13 @@ function Ig() {
         }))]
       };
     },
-    mpApplyPlayers = list => {
+    mpApplyPlayers = (list, n) => {
       let m = mpEnsure(),
         seen = new Set();
+      if (typeof n === "number") {
+        if (n <= m.lastPlayersN) return;
+        m.lastPlayersN = n;
+      }
       for (let e of list || []) {
         if (!e || e.id === m.myId) continue;
         seen.add(e.id);
@@ -18094,10 +18145,19 @@ function Ig() {
           a.deathT -= dt;
           continue;
         }
-        let k = Math.min(1, dt * 7),
+        let idade = Math.max(0, (Date.now() - (a._snapAt || 0)) / 1000),
+          escala = idade < 0.4 ? 1 : Math.max(0, 1 - (idade - 0.4) * 2.5),
+          gx = (a.tx ?? a.x) + (a.vx || 0) * Math.min(idade, 0.28),
+          gy = (a.ty ?? a.y) + (a.vy || 0) * Math.min(idade, 0.28),
+          k = Math.min(1, dt * 9),
           ox = a.x,
-          oy = a.y;
-        a.x += ((a.tx ?? a.x) - a.x) * k, a.y += ((a.ty ?? a.y) - a.y) * k;
+          oy = a.y,
+          mx = (a.vx || 0) * escala * dt + (gx - a.x) * k,
+          my = (a.vy || 0) * escala * dt + (gy - a.y) * k,
+          ml = Math.hypot(mx, my),
+          teto = (Math.hypot(a.vx || 0, a.vy || 0) * 1.7 + 280) * dt;
+        if (ml > teto && ml > 0) mx *= teto / ml, my *= teto / ml;
+        a.x += mx, a.y += my;
         let moved = Math.hypot(a.x - ox, a.y - oy);
         if (moved > 0.4) a.gait += moved * 0.055;
         if (a.tang !== void 0) {
@@ -18234,7 +18294,7 @@ function Ig() {
         /* Mesmo convidado reconectando: mantem o lugar/cor dele e
            ressincroniza, sem duplicar jogador nem recompensa. */
         let p = m.players.get(conn._mpId);
-        p.name = mpCleanName(msg.name), mpApplyState(p, msg.st), p.lastSeen = Date.now();
+        p.name = mpCleanName(msg.name), p.lastStateN = 0, mpApplyState(p, msg.st), p.lastSeen = Date.now();
         try {
           conn.send({
             t: "welcome",
@@ -18315,7 +18375,13 @@ function Ig() {
       let p = m.players.get(conn._mpId);
       if (!p) return;
       p.lastSeen = Date.now();
-      if (msg.t === "state") mpApplyState(p, msg.st);
+      if (msg.t === "state") {
+        if (typeof msg.n === "number") {
+          if (msg.n <= (p.lastStateN || 0)) return;
+          p.lastStateN = msg.n;
+        }
+        mpApplyState(p, msg.st);
+      }
       else if (msg.t === "bye") mpHostDrop(conn);
       else if (msg.t === "shot") mpHostShot(p, msg);
       else if (msg.t === "hit") mpHostHit(p, msg, !1);
@@ -18330,19 +18396,26 @@ function Ig() {
         if (m.mode !== "connecting" && m.mode !== "guest") return;
       } else if (m.mode !== "guest") return;
       m.lastHostMsg = Date.now();
+      if (typeof msg.n === "number" && ["snap", "far", "shotFx", "feed"].includes(msg.t)) {
+        let chave = msg.t + ":" + msg.n;
+        if (m.seenMsg.has(chave)) return;
+        m.seenMsg.add(chave);
+        if (m.seenMsg.size > 400) m.seenMsg.delete(m.seenMsg.values().next().value);
+      }
       if (msg.t === "welcome") {
         let reconectou = m.mode === "guest";
         m.mode = "guest", m.myId = msg.id, m.myColor = msg.color || m.myColor, m.code = msg.code || m.code, m.status = "", m.error = "";
         mpNetState().established = !0, mpNetState().rtcRetry = 0, clearInterval(mpNetState().hello);
         if (!m.conn || !m.conn._rtc) mpSigStop(), mpGuestPruneSocks();
         if (!reconectou) {
+          m.lastPlayersN = 0, m.seenMsg.clear();
           X.current.animals = [], X.current.herds = {}, m.rep.clear();
           if (Ta.current !== "playing") rb();
           P(`👥 Você entrou na sala ${m.code} do ${mpCleanName(msg.hostName)}! Mesmo mapa, mesmos animais — e seu progresso veio com você.`, "good");
         }
         mpUiSync();
       } else if (msg.t === "full") mpFail("Essa sala já tá cheia (6 caçadores). Pede pra alguém criar outra sala.");
-      else if (msg.t === "players") mpApplyPlayers(msg.list);
+      else if (msg.t === "players") mpApplyPlayers(msg.list, msg.n);
       else if (msg.t === "snap") mpApplySnap(msg.a);
       else if (msg.t === "far") mpApplyFar(msg.a);
       else if (msg.t === "hurt") of(msg.dmg, msg.name, msg.x, msg.y);
@@ -18357,7 +18430,7 @@ function Ig() {
       net.gen += 1;
       mpNetDisconnect(delayMs);
       mpRtcCleanup(delayMs);
-      m.conn = null, m.players.clear(), m.guestConns.clear(), m.rosterSig = "";
+      m.conn = null, m.players.clear(), m.guestConns.clear(), m.rosterSig = "", m.lastPlayersN = 0, m.seenMsg.clear();
     },
     mpGuestToSolo = () => {
       let m = mpEnsure(),
@@ -18425,7 +18498,7 @@ function Ig() {
     mpRand = n => Array.from({
       length: n
     }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join(""),
-    mpQos = msg => ["welcome", "full", "kill", "hostLeft", "players", "feed", "hello", "bye", "hit", "melee", "shot", "hurt", "probe", "hostHere"].includes(msg.t) ? 1 : 0,
+    mpQos = msg => ["welcome", "full", "kill", "hostLeft", "feed", "hello", "bye", "hit", "melee", "shot", "hurt", "probe", "hostHere"].includes(msg.t) ? 1 : 0,
     mpNetState = () => {
       let m = mpEnsure();
       if (!m.net) m.net = {
@@ -18545,12 +18618,18 @@ function Ig() {
         return !1;
       }
     },
-    mpPublish = (topic, envelope, qos) => {
-      /* Publica em todos os relays conectados: o anfitriao fica em
-         todos, o convidado so num — entao ninguem recebe duplicado e
-         nao importa em qual relay cada aparelho conseguiu entrar. */
+    mpPublish = (topic, envelope, qos, brokers) => {
+      /* Publica so nos relays onde tem convidado (o anfitriao fica
+         conectado em todos pra receber quem entrar por qualquer um,
+         mas mandar 4 copias de cada posicao saturava o upload dele
+         e as posicoes chegavam em rajada: boneco teleportando).
+         Sem filtro conhecido, publica em todos como antes. */
       let net = mpNetState(),
         socks = mpSocksVivos();
+      if (brokers && brokers.length) {
+        let filtrados = socks.filter(sock => brokers.includes(sock.broker));
+        if (filtrados.length) socks = filtrados;
+      }
       if (!socks.length || !net.key) return !1;
       let key = net.key;
       net.sendQ = net.sendQ.then(async () => {
@@ -18576,7 +18655,7 @@ function Ig() {
       for (let t of topics) parts.push(mpEncStr(t), new Uint8Array([1]));
       mpWsSend(mpPacket(0x82, mpConcat(parts)), sock);
     },
-    mpGuestConn = guestKey => {
+    mpGuestConn = (guestKey, broker) => {
       let m = mpEnsure(),
         c = m.guestConns.get(guestKey);
       if (!c) c = {
@@ -18587,13 +18666,14 @@ function Ig() {
           mpPublish(mpTopic(mpNetState().code, "g/" + guestKey), {
             from: "host",
             msg
-          }, mpQos(msg));
+          }, mpQos(msg), c._broker !== void 0 ? [c._broker] : null);
         },
         close() {}
       }, m.guestConns.set(guestKey, c);
+      if (broker !== void 0) c._broker = broker;
       return c;
     },
-    mpNetRoute = (topic, env) => {
+    mpNetRoute = (topic, env, sock) => {
       let net = mpNetState();
       if (!topic.startsWith("jogo-de-caca/v2/" + (net.topicCode || net.code) + "/")) return;
       if (env.e) {
@@ -18605,15 +18685,15 @@ function Ig() {
                 iv: mpUnb64(env.iv)
               }, net.key, mpUnb64(env.d)),
               inner = JSON.parse(new TextDecoder().decode(plain));
-            if (inner && inner.msg && typeof inner.msg === "object") mpNetRouteInner(topic, inner);
+            if (inner && inner.msg && typeof inner.msg === "object") mpNetRouteInner(topic, inner, sock);
           } catch (e) {}
         });
         return;
       }
       if (net.key) return;
-      mpNetRouteInner(topic, env);
+      mpNetRouteInner(topic, env, sock);
     },
-    mpNetRouteInner = (topic, env) => {
+    mpNetRouteInner = (topic, env, sock) => {
       let m = mpEnsure(),
         net = mpNetState();
       if (env.msg.t === "hostHere") {
@@ -18625,7 +18705,7 @@ function Ig() {
       }
       if (net.role === "host") {
         if (typeof env.from !== "string" || !env.from || env.from === net.probeKey) return;
-        mpHostMsg(mpGuestConn(env.from), env.msg);
+        mpHostMsg(mpGuestConn(env.from, sock ? sock.broker : void 0), env.msg);
         return;
       }
       if (env.except && env.except === m.myId) return;
@@ -18666,7 +18746,7 @@ function Ig() {
         } catch (e) {
           return;
         }
-        if (env && (env.e || env.msg && typeof env.msg === "object")) mpNetState().lastSock = sock, mpNetRoute(topic, env);
+        if (env && (env.e || env.msg && typeof env.msg === "object")) mpNetState().lastSock = sock, mpNetRoute(topic, env, sock);
       }
     },
     mpNetData = (data, sock) => {
@@ -19408,33 +19488,54 @@ function Ig() {
       if (entrou || m.mode === "guest") return;
       if (m.mode === "connecting") mpFail(`Não achei a sala ${code}. Confere o código e se o anfitrião tá com o jogo aberto na sala — e tenta de novo. Seu progresso tá salvo.`);
     },
+    mpSmoothEnt = (e, dt, agora) => {
+      if (e.x === void 0 || e.tx === void 0) return 0;
+      let idade = Math.max(0, (agora - (e.txAt || agora)) / 1000),
+        vx = e.vx || 0,
+        vy = e.vy || 0,
+        vel = Math.hypot(vx, vy),
+        escala = idade < 0.4 ? 1 : Math.max(0, 1 - (idade - 0.4) * 2.5),
+        gx = e.tx + vx * Math.min(idade, 0.28),
+        gy = e.ty + vy * Math.min(idade, 0.28),
+        dx = gx - e.x,
+        dy = gy - e.y,
+        dist = Math.hypot(dx, dy),
+        ox = e.x,
+        oy = e.y;
+      if (dist > 460) e.x = gx, e.y = gy;
+      else {
+        let k = Math.min(1, dt * 11),
+          mx = vx * escala * dt + dx * k,
+          my = vy * escala * dt + dy * k,
+          ml = Math.hypot(mx, my),
+          teto = (vel * 1.7 + 280) * dt;
+        if (ml > teto && ml > 0) mx *= teto / ml, my *= teto / ml;
+        e.x += mx, e.y += my;
+      }
+      return Math.hypot(e.x - ox, e.y - oy);
+    },
     mpTick = dt => {
       let m = mpEnsure();
       if (m.mode !== "host" && m.mode !== "guest") return;
+      let agora = Date.now();
       for (let p of m.players.values()) {
         if (p.hurtCd > 0) p.hurtCd -= dt;
         if (p.x !== void 0 && p.tx !== void 0) {
-          let k = Math.min(1, dt * 9),
-            ox = p.x,
-            oy = p.y;
-          p.x += (p.tx - p.x) * k, p.y += (p.ty - p.y) * k;
-          let moved = Math.hypot(p.x - ox, p.y - oy);
-          p.moving = moved > 0.5;
+          let moved = mpSmoothEnt(p, dt, agora);
+          p.moving = moved > 0.35;
           if (p.moving) p.gait = (p.gait || 0) + moved * 0.05;
         }
-        if (p.horse && p.horse.tx !== void 0) {
-          let k = Math.min(1, dt * 9);
-          p.horse.x += (p.horse.tx - p.horse.x) * k, p.horse.y += (p.horse.ty - p.horse.y) * k;
-        }
+        if (p.horse && p.horse.tx !== void 0) mpSmoothEnt(p.horse, dt, agora);
       }
       m.stateT -= dt, m.snapT -= dt, m.farT -= dt, m.horseT -= dt;
       if (m.mode === "guest") {
         if (m.horseT <= 0) m.horseT = 3.5, cavalosSincronizar();
         if (m.stateT <= 0) {
-          m.stateT = 0.1;
+          m.stateT = 0.05;
           if (m.conn && m.conn.open) try {
             m.conn.send({
               t: "state",
+              n: ++m.stateSeq,
               st: mpMyState()
             });
           } catch (e) {}
@@ -19444,8 +19545,8 @@ function Ig() {
       }
       let now = Date.now();
       for (let p of [...m.players.values()]) if (now - (p.lastSeen || now) > 25000) mpHostDrop(p.conn);
-      if (m.stateT <= 0) m.stateT = 0.1, mpBroadcast(mpPlayersMsg());
-      if (m.snapT <= 0 && m.players.size) m.snapT = 0.14, mpBroadcast({
+      if (m.stateT <= 0) m.stateT = 0.05, mpBroadcast(mpPlayersMsg());
+      if (m.snapT <= 0 && m.players.size) m.snapT = 0.11, mpBroadcast({
         t: "snap",
         a: mpSnapList(!0)
       });
