@@ -15594,8 +15594,9 @@ function Vd(q, te, C, R) {
 }
 var $v = 1;
 function Pg(e, a, t, n = "wild", i = "", o = 0) {
+  let hid = $v++;
   return {
-    id: $v++,
+    id: hid,
     breed: e,
     name: i || e.name,
     x: a,
@@ -15616,7 +15617,7 @@ function Pg(e, a, t, n = "wild", i = "", o = 0) {
     stamina: e.stamina,
     exhausted: !1,
     wildSince: Date.now(),
-    seed: Math.random() * 100
+    seed: (hid * 2654435761 >>> 0) % 10000 / 100
   };
 }
 var Ss = e => e.breed.stamina + (e.saddleTier > 0 ? Cs(e.saddleTier).staminaBonus : 0),
@@ -15643,8 +15644,9 @@ function Iv(e) {
   return n[0] ?? null;
 }
 function $g(e, a, t, herd) {
+  let aid = Wv++;
   return {
-    id: Wv++,
+    id: aid,
     sp: e,
     x: a,
     y: t,
@@ -15664,7 +15666,7 @@ function $g(e, a, t, herd) {
     alert: 0,
     deathT: 0,
     lunge: 0,
-    seed: Math.random() * 100,
+    seed: (aid * 2654435761 >>> 0) % 10000 / 100,
     homeX: a,
     homeY: t,
     herd: herd || 0,
@@ -16375,7 +16377,7 @@ function Ig() {
       if (!l.save.tamedBreeds.includes(h.breed.id)) l.save.tamedBreeds.push(h.breed.id);
       Aa(l.px, l.py - 20, "#c9b48a", 12, 70), I("neigh");
       P(`Você soltou o ${nome}. Ele voltou pra ${pa(h.breed.biome).name.toLowerCase()} como o único ${h.breed.name.toLowerCase()} selvagem — e a raça continua salva no compêndio pra sempre.`, "info");
-      h._rep = !1;
+      h._rep = mpIsGuest();
       if (mpIsGuest()) mpGuestSend({ t: "releaseHorse", breed: h.breed.id, x: Math.round(h.x), y: Math.round(h.y) });
       l.dirty = !0, ge(), we(v => v + 1);
     }, [cavaloPontoBioma, ge, I, P]),
@@ -17879,7 +17881,7 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 8,
+  let mpVersao = 9,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
@@ -17887,7 +17889,7 @@ function Ig() {
       if (!mpRef.current) mpRef.current = {
         mode: "solo", code: "", conn: null, players: new Map(), rep: new Map(), guestConns: new Map(), credited: new Set(), killSeq: 0, net: null, pendingHits: new Map(),
         myId: "local", myName: "", myColor: mpColors[0], seq: 0, colorSeq: 0,
-        status: "", error: "", stateT: 0, snapT: 0, farT: 0, horseT: 0, lastHostMsg: 0, joinTimer: 0, rosterSig: "", outSeq: 0, stateSeq: 0, lastPlayersN: 0, lastSnapN: 0, lastFarN: 0, seenMsg: new Set(), myVx: 0, myVy: 0, myPosT: 0, myPosX: null, myPosY: null
+        status: "", error: "", stateT: 0, snapT: 0, farT: 0, horseT: 0, lastHostMsg: 0, joinTimer: 0, rosterSig: "", outSeq: 0, stateSeq: 0, lastPlayersN: 0, lastWorldN: 0, lastFarTs: 0, lastWorldAt: 0, hostSid: "", seenMsg: new Set(), myVx: 0, myVy: 0, myPosT: 0, myPosX: null, myPosY: null
       };
       return mpRef.current;
     },
@@ -18106,7 +18108,7 @@ function Ig() {
         if (qos === 0 && p.conn && p.conn._rtc && p.conn.open) continue;
         if (p.conn && p.conn._broker !== void 0) {
           if (!brokers.includes(p.conn._broker)) brokers.push(p.conn._broker);
-        } else if (!(p.conn && p.conn._rtc)) desconhecido = !0;
+        } else desconhecido = !0;
       }
       if (!brokers.length && !desconhecido) return;
       mpPublish(mpTopic(mpNetState().code, "all"), {
@@ -18184,7 +18186,7 @@ function Ig() {
            e so voltava no far de 6s (parado/teleportando). Quem ta
            atacando/fugindo entra de mais longe ainda. */
         if (nearOnly) {
-          let lim = a.state === "chase" || a.state === "flee" ? 2600 : 1900;
+          let lim = 2600;
           if (!pts.some(pt => Math.hypot(a.x - pt.x, a.y - pt.y) <= lim)) continue;
         }
         /* Mesmo formato completo perto e longe: a lista de longe
@@ -18192,13 +18194,13 @@ function Ig() {
            mandava angulo/vida/velocidade, entao animal que entrava
            na tela do convidado por ela nascia virado pra direcao
            aleatoria e andando de lado. */
-        let e = [a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), Math.round(a.angle * 50), Math.ceil(a.hp), mpStateNames.indexOf(a.state), Math.round(a.vx), Math.round(a.vy), a.herd ? 1 : 0, Math.round(a.deathT * 10)];
-        while (e.length > 9 && !e[e.length - 1]) e.pop();
+        let e = [a.id, mpSpIndex.get(a.sp.id) ?? 0, Math.round(a.x), Math.round(a.y), Math.round(Math.atan2(Math.sin(a.angle), Math.cos(a.angle)) * 50), Math.ceil(a.hp), mpStateNames.indexOf(a.state), Math.round(a.vx), Math.round(a.vy), a.herd ? 1 : 0, Math.round(a.deathT * 10), Math.round((a.gait || 0) * 10), Math.round((a.lunge || 0) * 10)];
+        while (e.length > 11 && !e[e.length - 1]) e.pop();
         out.push(e);
       }
       return out;
     },
-    mpHorseList = () => X.current.horses.filter(h => h.state === "wild").map(h => [h.breed.id, Math.round(h.x), Math.round(h.y), Math.round(h.angle * 50), Math.round(h.vx || 0), Math.round(h.vy || 0), Math.round((h.gait || 0) * 10)]),
+    mpHorseList = () => X.current.horses.filter(h => h.state === "wild").map(h => [h.breed.id, Math.round(h.x), Math.round(h.y), Math.round(Math.atan2(Math.sin(h.angle), Math.cos(h.angle)) * 50), Math.round(h.vx || 0), Math.round(h.vy || 0), Math.round((h.gait || 0) * 10), Math.round((h.seed || 0) * 10)]),
     mpPlayersMsg = (full = !0) => {
       let m = mpEnsure();
       return {
@@ -18282,7 +18284,7 @@ function Ig() {
         a = m.rep.get(id);
       if (!a) {
         a = $g(Je[spIdx] ?? Je[0], x, y);
-        a.id = id, a.tx = x, a.ty = y, a._snapAt = 0, a.atrasoMin = 90;
+        a.id = id, a.seed = (id * 2654435761 >>> 0) % 10000 / 100, a.tx = x, a.ty = y, a._snapAt = 0, a.atrasoMin = 90;
         m.rep.set(id, a), X.current.animals.push(a);
         if (presentes) presentes.add(a);
       } else if (presentes && !presentes.has(a)) {
@@ -18305,16 +18307,29 @@ function Ig() {
       let m = mpEnsure(),
         now = Date.now(),
         senderTs = typeof ts === "number" && isFinite(ts) && Math.abs(now - ts) <= 86400000 ? ts : now,
-        presentes = new Set(X.current.animals),
+        presentes = new Set(),
         seen = new Set();
+      if (completa) {
+        if (m.lastFarTs && senderTs < m.lastFarTs) return;
+        m.lastFarTs = senderTs;
+      }
+      /* So replica do anfitriao existe na sala: qualquer animal local
+         (mesmo com id igual ao de uma replica) sai da lista aqui. */
+      X.current.animals = X.current.animals.filter(a => m.rep.get(a.id) === a);
+      for (let a of X.current.animals) presentes.add(a);
+      m.lastWorldAt = now;
       for (let e of list || []) {
         if (!Array.isArray(e) || e.length < 5) continue;
-        let [id, spIdx, x, y, ang, hp, st, vx = 0, vy = 0, herd = 0, deathT = 0] = e,
+        let [id, spIdx, x, y, ang, hp, st, vx = 0, vy = 0, herd = 0, deathT = 0, gait = null, lunge = 0] = e,
           a = mpReplica(id, spIdx, x, y, presentes),
           estado = mpStateNames[st] ?? "wander",
           novo = !a._snapAt;
         seen.add(id);
+        if (a._worldTs && senderTs < a._worldTs) continue;
+        a._worldTs = senderTs;
         if (hp < a.hp) a.hitFlash = 0.14;
+        if (typeof gait === "number") a.gait = gait / 10;
+        a.lunge = (lunge || 0) / 10;
         a.sp = Je[spIdx] ?? a.sp, a.tx = x, a.ty = y, a.tang = ang / 50;
         if (estado === "dead") {
           /* Morte confirmada pelo anfitriao: encerra a previsao e
@@ -18345,7 +18360,7 @@ function Ig() {
         /* Lista completa do anfitriao: quem nao ta nela nao existe
            pra ninguem. Some da tela do convidado tambem (so fica o
            corpo previsto do meu golpe fatal, ate confirmar). */
-        X.current.animals = X.current.animals.filter(a => seen.has(a.id) || a.predDead && now < (a.predDeadUntil || 0));
+        X.current.animals = X.current.animals.filter(a => m.rep.get(a.id) === a && (seen.has(a.id) || a.predDead && now < (a.predDeadUntil || 0)));
         for (let id of [...m.rep.keys()]) if (!seen.has(id)) {
           let a = m.rep.get(id);
           if (!(a && a.predDead && now < (a.predDeadUntil || 0))) m.rep.delete(id);
@@ -18365,15 +18380,16 @@ function Ig() {
         seen = new Set();
       for (let e of list) {
         if (!Array.isArray(e) || e.length < 4) continue;
-        let [breedId, x, y, ang, vx = 0, vy = 0, gait = 0] = e,
+        let [breedId, x, y, ang, vx = 0, vy = 0, gait = 0, seed = null] = e,
           breed = at.find(b => b.id === breedId);
         if (!breed) continue;
         seen.add(breedId);
         let h = s.horses.find(z => z.state === "wild" && z._rep && z.breed.id === breedId),
           novo = !h;
         if (!h) h = Pg(breed, x, y), h._rep = !0, h.atrasoMin = 90, s.horses.push(h);
-        h.tx = x, h.ty = y, h.tang = ang / 50, h.svx = vx, h.svy = vy;
-        if (novo) h.x = x, h.y = y, h.angle = h.tang, h.gait = gait / 10, h.buf = [], h.sx = null, h.sy = null;
+        h.tx = x, h.ty = y, h.tang = ang / 50, h.svx = vx, h.svy = vy, h.gait = gait / 10;
+        if (typeof seed === "number") h.seed = seed / 10;
+        if (novo) h.x = x, h.y = y, h.angle = h.tang, h.buf = [], h.sx = null, h.sy = null;
         else if (Math.hypot(h.x - x, h.y - y) > 900) h.x = x, h.y = y, h.angle = h.tang, h.buf = [], h.sx = null, h.sy = null;
         mpPushSnap(h, senderTs, now, x, y, vx, vy, h.tang);
       }
@@ -18449,16 +18465,19 @@ function Ig() {
          de lado e sem animal que so existe numa tela. */
       let s = X.current,
         playing = Ta.current === "playing",
-        agora = Date.now();
+        agora = Date.now(),
+        m = mpEnsure();
+      s.animals = s.animals.filter(a => m.rep.get(a.id) === a);
+      s.horses = s.horses.filter(h => h.state !== "wild" || h._rep);
       for (let a of s.animals) {
-        a.hitFlash = Math.max(0, a.hitFlash - dt);
+        a.hitFlash = Math.max(0, a.hitFlash - dt), a.lunge = Math.max(0, (a.lunge || 0) - dt);
         if (a.state === "dead") a.deathT -= dt;
         let ox = a.x, oy = a.y;
         if (a.predDead && agora < (a.predDeadUntil || 0)) {
           a.x = a.predX ?? a.x, a.y = a.predY ?? a.y, a.vx = 0, a.vy = 0;
         } else {
           if (a.predDead) a.predDead = !1;
-          if (a.buf && a.buf.length) mpSmoothEnt(a, dt, agora);
+          if (a.buf && a.buf.length) mpSmoothWorld(a, dt, agora);
           else if (a.tx !== void 0) {
             let k = Math.min(1, dt * 6);
             a.x += (a.tx - a.x) * k, a.y += (a.ty - a.y) * k;
@@ -18482,7 +18501,7 @@ function Ig() {
       for (let h of s.horses) {
         if (!h._rep || h.state !== "wild") continue;
         let ox = h.x, oy = h.y;
-        if (h.buf && h.buf.length) mpSmoothEnt(h, dt, agora);
+        if (h.buf && h.buf.length) mpSmoothWorld(h, dt, agora);
         else if (h.tx !== void 0) {
           let k = Math.min(1, dt * 6);
           h.x += (h.tx - h.x) * k, h.y += (h.ty - h.y) * k;
@@ -18680,17 +18699,20 @@ function Ig() {
             id: p.id,
             color: p.color,
             code: m.code,
+            sid: m.hostSid,
             hostName: m.myName
           });
           conn.send(mpPlayersMsg());
           conn.send({
             t: "snap",
+            n: ++m.outSeq,
             ts: Date.now(),
             a: mpSnapList(!0),
             h: mpHorseList()
           });
           conn.send({
             t: "far",
+            n: ++m.outSeq,
             ts: Date.now(),
             a: mpSnapList(!1),
             h: mpHorseList()
@@ -18741,17 +18763,20 @@ function Ig() {
             id,
             color: p.color,
             code: m.code,
+            sid: m.hostSid,
             hostName: m.myName
           });
           conn.send(mpPlayersMsg());
           conn.send({
             t: "snap",
+            n: ++m.outSeq,
             ts: Date.now(),
             a: mpSnapList(!0),
             h: mpHorseList()
           });
           conn.send({
             t: "far",
+            n: ++m.outSeq,
             ts: Date.now(),
             a: mpSnapList(!1),
             h: mpHorseList()
@@ -18809,13 +18834,15 @@ function Ig() {
         if (m.seenMsg.size > 400) m.seenMsg.delete(m.seenMsg.values().next().value);
       }
       if (msg.t === "welcome") {
-        let reconectou = m.mode === "guest";
+        let novaSessao = typeof msg.sid === "string" && msg.sid && msg.sid !== m.hostSid,
+          reconectou = m.mode === "guest" && !novaSessao;
+        if (novaSessao) m.hostSid = msg.sid;
         if (msg.v !== mpVersao && !reconectou) setTimeout(() => P("⚠️ O anfitrião tá numa versão antiga do jogo (cache). Pede pra ele recarregar a página e criar a sala de novo — senão trava e o tiro não pega.", "bad"), 600);
         m.mode = "guest", m.myId = msg.id, m.myColor = msg.color || m.myColor, m.code = msg.code || m.code, m.status = "", m.error = "";
         mpNetState().established = !0, mpNetState().rtcRetry = 0, clearInterval(mpNetState().hello);
         if (!m.conn || !m.conn._rtc) mpSigStop(), mpGuestPruneSocks();
         if (!reconectou) {
-          m.lastPlayersN = 0, m.lastSnapN = 0, m.lastFarN = 0, m.seenMsg.clear();
+          m.lastPlayersN = 0, m.lastWorldN = 0, m.lastFarTs = 0, m.seenMsg.clear();
           if (m.pendingHits) m.pendingHits.clear();
           X.current.animals = [], X.current.herds = {}, m.rep.clear();
           X.current.horses = X.current.horses.filter(h => h.state !== "wild");
@@ -18825,18 +18852,15 @@ function Ig() {
         mpUiSync();
       } else if (msg.t === "full") mpFail("Essa sala já tá cheia (6 caçadores). Pede pra alguém criar outra sala.");
       else if (msg.t === "players") mpApplyPlayers(msg.list, msg.n);
-      else if (msg.t === "snap") {
+      else if (msg.t === "snap" || msg.t === "far") {
+        /* Uma sequencia so pro mundo inteiro (perto e longe): pacote
+           velho de qualquer tipo nunca sobrescreve o mais novo. */
         if (typeof msg.n === "number") {
-          if (msg.n <= m.lastSnapN) return;
-          m.lastSnapN = msg.n;
+          if (msg.n <= m.lastWorldN) return;
+          m.lastWorldN = msg.n;
         }
-        mpApplySnap(msg.a, msg.ts), mpApplyHorses(msg.h, msg.ts);
-      } else if (msg.t === "far") {
-        if (typeof msg.n === "number") {
-          if (msg.n <= m.lastFarN) return;
-          m.lastFarN = msg.n;
-        }
-        mpApplyFar(msg.a, msg.ts), mpApplyHorses(msg.h, msg.ts);
+        if (msg.t === "snap") mpApplySnap(msg.a, msg.ts); else mpApplyFar(msg.a, msg.ts);
+        mpApplyHorses(msg.h, msg.ts);
       }
       else if (msg.t === "hurt") of(msg.dmg, msg.name, msg.x, msg.y);
       else if (msg.t === "kill") mpKillCredit(msg);
@@ -18931,7 +18955,7 @@ function Ig() {
     mpRand = n => Array.from({
       length: n
     }, () => "abcdefghijklmnopqrstuvwxyz0123456789"[Math.floor(Math.random() * 36)]).join(""),
-    mpQos = msg => ["welcome", "full", "kill", "hostLeft", "feed", "hello", "bye", "hit", "melee", "shot", "hurt", "hitFx", "probe", "hostHere", "tameHorse", "releaseHorse"].includes(msg.t) ? 1 : 0,
+    mpQos = msg => ["welcome", "full", "kill", "hostLeft", "feed", "hello", "bye", "hit", "melee", "shot", "hurt", "hitFx", "probe", "hostHere", "tameHorse", "releaseHorse", "far"].includes(msg.t) ? 1 : 0,
     mpNetState = () => {
       let m = mpEnsure();
       if (!m.net) m.net = {
@@ -19075,13 +19099,13 @@ function Ig() {
       }
       if (!socks.length || !net.key) return !1;
       let key = net.key,
-        efemeroMsg = envelope.msg && ["players", "snap", "far", "state"].includes(envelope.msg.t);
+        efemeroMsg = envelope.msg && ["players", "snap", "state"].includes(envelope.msg.t);
       /* Cifragem em paralelo, sem fila serial: antes um snapshot de
          animais de 10KB na frente atrasava todas as posicoes atras
          dele (boneco travando dos dois lados). Mensagem efemera com
          muita coisa em voo e descartada — a proxima vem fresquinha.
          A ordem nao importa: posicao/snap tem numero de sequencia. */
-      if (efemeroMsg && (net.inflight || 0) > 6) return !1;
+      if (efemeroMsg && (net.inflight || 0) > (envelope.msg.t === "players" ? 2 : 6)) return !1;
       net.inflight = (net.inflight || 0) + 1;
       net.sendQ = (async () => {
         try {
@@ -19108,7 +19132,7 @@ function Ig() {
       for (let t of topics) parts.push(mpEncStr(t), new Uint8Array([1]));
       mpWsSend(mpPacket(0x82, mpConcat(parts)), sock);
     },
-    mpGuestConn = (guestKey, broker) => {
+    mpGuestConn = (guestKey, broker, fixaBroker) => {
       let m = mpEnsure(),
         c = m.guestConns.get(guestKey);
       if (!c) c = {
@@ -19123,7 +19147,7 @@ function Ig() {
         },
         close() {}
       }, m.guestConns.set(guestKey, c);
-      if (broker !== void 0) c._broker = broker;
+      if (broker !== void 0 && (!fixaBroker || c._broker === void 0)) c._broker = broker;
       return c;
     },
     mpNetRoute = (topic, env, sock) => {
@@ -19159,7 +19183,7 @@ function Ig() {
       }
       if (net.role === "host") {
         if (typeof env.from !== "string" || !env.from || env.from === net.probeKey) return;
-        mpHostMsg(mpGuestConn(env.from, sock ? sock.broker : void 0), env.msg);
+        mpHostMsg(mpGuestConn(env.from, sock ? sock.broker : void 0, env.msg.t === "hello" && [...m.players.values()].some(p => p.guestKey === env.from && Date.now() - (p.lastSeen || 0) < 5000)), env.msg);
         return;
       }
       if (env.except && env.except === m.myId) return;
@@ -19580,7 +19604,7 @@ function Ig() {
         _dc: null,
         _fila: [],
         send(msg) {
-          let efemero = ["players", "snap", "far", "state"].includes(msg.t);
+          let efemero = ["players", "snap", "state"].includes(msg.t);
           if (this._dc && this._dc.readyState === "open") {
             if (efemero && this._dc.bufferedAmount > 16384) return;
             try {
@@ -19678,7 +19702,7 @@ function Ig() {
         _rtc: !0,
         _fila: [],
         send(msg) {
-          let efemero = ["players", "snap", "far", "state"].includes(msg.t);
+          let efemero = ["players", "snap", "state"].includes(msg.t);
           if (dc.readyState === "open") {
             if (efemero && dc.bufferedAmount > 16384) return;
             try {
@@ -19858,6 +19882,7 @@ function Ig() {
         return;
       }
       net.code = code, net.established = !0;
+      m.hostSid = mpRand(10), m.outSeq = 0, m.lastWorldN = 0, m.lastFarTs = 0;
       m.mode = "host", m.code = code, m.myId = "host", m.myColor = mpColors[0], m.colorSeq = 0, m.status = "", m.error = "";
       mpUiSync();
       P(`👥 Sala ${code} criada! Passa esse código pros amigos. Você é o anfitrião: precisa ficar com o jogo aberto pra sala continuar.`, "good");
@@ -20044,6 +20069,50 @@ function Ig() {
       e.x = e.sx, e.y = e.sy, e.aim = e.sAim, e.angle = e.sAim, e.facing = e.sAim2;
       return Math.hypot(e.x - ox, e.y - oy);
     },
+    mpSmoothWorld = (e, dt, agora) => {
+      /* Animal/cavalo do convidado: interpolacao LINEAR entre duas
+         amostras do anfitriao, com atraso fixo pequeno (80ms).
+         Posicao e angulo vem da mesma amostra, entao o corpo nunca
+         desliza de lado. Sem curva de Hermite nem atraso adaptativo
+         de ate 420ms (era isso que deixava o bicho do convidado
+         atrasado e virado pra outra direcao que o do anfitriao).
+         Pacote atrasado: extrapola no maximo 160ms na velocidade
+         do anfitriao, virando o corpo na mesma taxa dele, e para. */
+      if (e.x === void 0 || e.tx === void 0) return 0;
+      let ox = e.x, oy = e.y;
+      if (!e.buf || !e.buf.length) {
+        e.x = e.tx, e.y = e.ty;
+        if (e.tang !== void 0) e.angle = e.tang;
+        return Math.hypot(e.x - ox, e.y - oy);
+      }
+      let rt = agora - (e.minOff || 0) - 80,
+        buf = e.buf,
+        primeiro = buf[0],
+        ultimo = buf[buf.length - 1],
+        gx, gy, gang;
+      if (rt <= primeiro.ts) gx = primeiro.x, gy = primeiro.y, gang = primeiro.ang;
+      else if (rt >= ultimo.ts) {
+        let idade = Math.min(rt - ultimo.ts, 160) / 1000;
+        gx = ultimo.x + ultimo.vx * idade, gy = ultimo.y + ultimo.vy * idade, gang = ultimo.ang;
+        let sp = Math.hypot(ultimo.vx, ultimo.vy);
+        if (sp > 12) {
+          let da = Math.atan2(ultimo.vy, ultimo.vx) - gang;
+          while (da > Math.PI) da -= Math.PI * 2;
+          while (da < -Math.PI) da += Math.PI * 2;
+          gang += Math.max(-7 * idade, Math.min(7 * idade, da));
+        }
+      } else {
+        let a = primeiro, b = ultimo;
+        for (let i = buf.length - 2; i >= 0; i--) if (buf[i].ts <= rt) { a = buf[i], b = buf[i + 1]; break; }
+        let f = Math.max(0, Math.min(1, (rt - a.ts) / Math.max(1, b.ts - a.ts))),
+          da = b.ang - a.ang;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        gx = a.x + (b.x - a.x) * f, gy = a.y + (b.y - a.y) * f, gang = a.ang + da * f;
+      }
+      e.x = gx, e.y = gy, e.angle = gang, e.aim = gang, e.facing = gang, e.sx = gx, e.sy = gy, e.sAim = gang, e.sAim2 = gang;
+      return Math.hypot(e.x - ox, e.y - oy);
+    },
     mpTick = dt => {
       let m = mpEnsure();
       if (m.mode !== "host" && m.mode !== "guest") return;
@@ -20108,13 +20177,13 @@ function Ig() {
           sig = msg.list.map(e => [e.id, e.st.x, e.st.y, e.st.aim, e.st.crouch, e.st.mounted, e.st.dead, e.st.hpFrac, e.st.weapon, e.st.sprint, e.st.bush, e.st.dailyDone, e.st.horse ? e.st.horse.x + "," + e.st.horse.y : ""].join(",")).join("|");
         if (sig !== m.lastPlayersSig || agora - (m.lastPlayersSentAt || 0) > 1000) m.lastPlayersSig = sig, m.lastPlayersSentAt = agora, mpBroadcast(msg);
       }
-      if (m.players.size && agora >= (m.nextSnapAt || 0)) m.nextSnapAt = agora + 100, mpBroadcast({
+      if (m.players.size && agora >= (m.nextSnapAt || 0)) m.nextSnapAt = agora + 90, mpBroadcast({
         t: "snap",
         ts: agora,
         a: mpSnapList(!0),
         h: mpHorseList()
       });
-      if (m.players.size && agora >= (m.nextFarAt || 0)) m.nextFarAt = agora + 2500, mpBroadcast({
+      if (m.players.size && agora >= (m.nextFarAt || 0)) m.nextFarAt = agora + 1600, mpBroadcast({
         t: "far",
         ts: agora,
         a: mpSnapList(!1),
@@ -20187,6 +20256,10 @@ function Ig() {
           y: p.y
         })),
         animals: X.current.animals.length,
+        replicas: m.rep.size,
+        nonReplica: X.current.animals.filter(a => m.rep.get(a.id) !== a).length,
+        lastWorldN: m.lastWorldN,
+        lastWorldAt: m.lastWorldAt,
         animalDup: X.current.animals.length - new Set(X.current.animals.map(a => a.id)).size,
         animalsNear: X.current.animals.filter(a => a.state !== "dead").sort((a, b) => Math.hypot(a.x - X.current.px, a.y - X.current.py) - Math.hypot(b.x - X.current.px, b.y - X.current.py)).slice(0, 10).map(a => ({
           id: a.id,
