@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#16281a" />
     <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
          lives outside the space's routes and fails auth. -->
     <link rel="icon" href="data:," />
@@ -22,6 +23,12 @@
 /* No pull-to-refresh / overscroll reload while hunting: a stray drag
    must never restart the page mid-game. */
 html,body,[data-generated-space-root]{overscroll-behavior:none}
+/* Paleta fixa do jogo (escura) dentro e fora do Muse: sem isso o
+   navegador em modo escuro forcado inverte/lava as cores das
+   cutscenes e lojas no arquivo exportado. */
+:root{color-scheme:dark}
+html,body{background:#16281a}
+[data-generated-space-root],#cacaSaveBtn,.caca-overlay{forced-color-adjust:none}
 #cacaSaveBtn{
   position:fixed; z-index:35; right:14px;
   top:calc(188px + env(safe-area-inset-top,0px));
@@ -224,6 +231,10 @@ html,body,[data-generated-space-root]{overscroll-behavior:none}
   </div>
 </div>
 <script>
+/* Capturado antes do bundle: fora do cartao do Muse as salas usam o
+   WebSocket nativo do navegador pro relay; dentro do cartao vale o
+   global (tunel) e o caminho principal continua sendo o WebRTC. */
+window.__cacaNativeWebSocket = window.WebSocket;
 (function () {
   "use strict";
 
@@ -18392,7 +18403,20 @@ function Ig() {
        reconecta sozinha e ressincroniza. O anfitriao continua sendo a
        autoridade dos animais; o progresso de cada um nunca sai do
        aparelho dele (so posicao/nome/arma/cavalo viajam na sala). */
-    mpBrokers = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt", "wss://test.mosquitto.org:8081/mqtt"],
+    mpBrokers = ["wss://broker.emqx.io:8084/mqtt", "wss://mqtt.eclipseprojects.io:443/mqtt", "wss://broker.hivemq.com:8884/mqtt", "wss://test.mosquitto.org:8081/mqtt"],
+    /* Fora do cartao do Muse (GitHub Pages, navegador comum) o relay
+       MQTT e o caminho principal e usa o WebSocket nativo capturado
+       antes do tunel; dentro do cartao o WebSocket externo e desviado
+       pro canal interno, entao la o principal segue sendo o WebRTC
+       com sinalizacao por HTTPS. */
+    mpForaDoCartao = () => {
+      try {
+        return window.parent === window && !document.documentElement.hasAttribute("data-hatch-host-theme");
+      } catch (e) {
+        return false;
+      }
+    },
+    mpWsCtor = () => mpForaDoCartao() && typeof window.__cacaNativeWebSocket === "function" ? window.__cacaNativeWebSocket : WebSocket,
     mpTopic = (code, part) => "jogo-de-caca/v2/" + (mpNetState().topicCode || code) + "/" + part,
     mpRand = n => Array.from({
       length: n
@@ -18401,7 +18425,7 @@ function Ig() {
     mpNetState = () => {
       let m = mpEnsure();
       if (!m.net) m.net = {
-        ws: null, broker: 0, pkt: 1, buf: new Uint8Array(0), connected: !1,
+        ws: null, broker: 0, pkt: 1, buf: new Uint8Array(0), connected: !1, socks: new Map(),
         want: !1, established: !1, role: "", code: "", guestKey: "", probeKey: "",
         ping: 0, reconnect: 0, hello: 0, ready: null, probe: null,
         key: null, topicCode: "", sendQ: Promise.resolve(), recvQ: Promise.resolve(),
@@ -18447,13 +18471,14 @@ function Ig() {
         o = new Uint8Array(1 + l.length + payload.length);
       return o[0] = type, o.set(l, 1), o.set(payload, 1 + l.length), o;
     },
-    mpWsSend = bytes => {
-      let net = mpNetState();
-      if (net.ws && net.ws.readyState === 1) try {
-        return net.ws.send(bytes), !0;
+    mpWsSend = (bytes, sock) => {
+      let ws = sock ? sock.ws : mpNetState().ws;
+      if (ws && ws.readyState === 1) try {
+        return ws.send(bytes), !0;
       } catch (e) {}
       return !1;
     },
+    mpSocksVivos = () => [...mpNetState().socks.values()].filter(s => s.connected && s.ws && s.ws.readyState === 1),
     mpB64 = bytes => {
       let bin = "";
       for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -18482,47 +18507,48 @@ function Ig() {
         return net.key = null, net.topicCode = "", !1;
       }
     },
-    mpPublishRaw = (topic, envelope, qos, ws) => {
-      let net = mpNetState(),
-        sock = ws || net.ws;
-      if (!sock || sock.readyState !== 1) return !1;
-      let id = net.pkt++ % 65535 + 1,
+    mpPublishRaw = (topic, envelope, qos, sock) => {
+      if (!sock || !sock.ws || sock.ws.readyState !== 1) return !1;
+      let id = sock.pkt++ % 65535 + 1,
         head = mpEncStr(topic),
         body = new TextEncoder().encode(JSON.stringify(envelope)),
         payload = qos ? mpConcat([head, new Uint8Array([id >> 8, id & 255]), body]) : mpConcat([head, body]);
       try {
-        return sock.send(mpPacket(qos ? 0x32 : 0x30, payload)), !0;
+        return sock.ws.send(mpPacket(qos ? 0x32 : 0x30, payload)), !0;
       } catch (e) {
         return !1;
       }
     },
     mpPublish = (topic, envelope, qos) => {
-      let net = mpNetState();
-      if (!net.connected || !net.key) return !1;
-      let ws = net.ws,
-        key = net.key;
+      /* Publica em todos os relays conectados: o anfitriao fica em
+         todos, o convidado so num — entao ninguem recebe duplicado e
+         nao importa em qual relay cada aparelho conseguiu entrar. */
+      let net = mpNetState(),
+        socks = mpSocksVivos();
+      if (!socks.length || !net.key) return !1;
+      let key = net.key;
       net.sendQ = net.sendQ.then(async () => {
         try {
           let iv = crypto.getRandomValues(new Uint8Array(12)),
             cipher = await crypto.subtle.encrypt({
               name: "AES-GCM",
               iv
-            }, key, new TextEncoder().encode(JSON.stringify(envelope)));
-          mpPublishRaw(topic, {
-            e: 1,
-            iv: mpB64(iv),
-            d: mpB64(new Uint8Array(cipher))
-          }, qos, ws);
+            }, key, new TextEncoder().encode(JSON.stringify(envelope))),
+            env = {
+              e: 1,
+              iv: mpB64(iv),
+              d: mpB64(new Uint8Array(cipher))
+            };
+          for (let sock of socks) mpPublishRaw(topic, env, qos, sock);
         } catch (e) {}
       });
       return !0;
     },
-    mpSubscribe = topics => {
-      let net = mpNetState(),
-        id = net.pkt++ % 65535 + 1,
+    mpSubscribe = (topics, sock) => {
+      let id = sock.pkt++ % 65535 + 1,
         parts = [new Uint8Array([id >> 8, id & 255])];
       for (let t of topics) parts.push(mpEncStr(t), new Uint8Array([1]));
-      mpWsSend(mpPacket(0x82, mpConcat(parts)));
+      mpWsSend(mpPacket(0x82, mpConcat(parts)), sock);
     },
     mpGuestConn = guestKey => {
       let m = mpEnsure(),
@@ -18579,23 +18605,23 @@ function Ig() {
       if (env.except && env.except === m.myId) return;
       mpGuestMsg(env.msg);
     },
-    mpNetPacket = (type, payload) => {
+    mpNetPacket = (type, payload, sock) => {
       let net = mpNetState(),
         kind = type >> 4;
       if (kind === 2) {
         if (payload[1] !== 0) {
           try {
-            net.ws.close();
+            sock.ws.close();
           } catch (e) {}
           return;
         }
-        net.connected = !0;
-        clearInterval(net.ping);
-        net.ping = setInterval(() => mpWsSend(new Uint8Array([0xc0, 0])), 25000);
-        mpSubscribe(net.role === "host" ? [mpTopic(net.code, "host")] : [mpTopic(net.code, "all"), mpTopic(net.code, "g/" + net.guestKey)]);
-        if (net.ready) {
-          let r = net.ready;
-          net.ready = null, r();
+        sock.connected = !0, net.connected = !0, net.ws = sock.ws, net.broker = sock.broker;
+        clearInterval(sock.ping);
+        sock.ping = setInterval(() => mpWsSend(new Uint8Array([0xc0, 0]), sock), 25000);
+        mpSubscribe(net.role === "host" ? [mpTopic(net.code, "host")] : [mpTopic(net.code, "all"), mpTopic(net.code, "g/" + net.guestKey)], sock);
+        if (sock.ready) {
+          let r = sock.ready;
+          sock.ready = null, r();
         }
         return;
       }
@@ -18606,7 +18632,7 @@ function Ig() {
           off = 2 + tlen;
         if (qos > 0) {
           let id = payload[off] << 8 | payload[off + 1];
-          off += 2, mpWsSend(mpPacket(0x40, new Uint8Array([id >> 8, id & 255])));
+          off += 2, mpWsSend(mpPacket(0x40, new Uint8Array([id >> 8, id & 255])), sock);
         }
         let env;
         try {
@@ -18617,25 +18643,24 @@ function Ig() {
         if (env && (env.e || env.msg && typeof env.msg === "object")) mpNetRoute(topic, env);
       }
     },
-    mpNetData = data => {
-      let net = mpNetState();
-      net.buf = mpConcat([net.buf, new Uint8Array(data)]);
-      while (net.buf.length >= 2) {
-        let type = net.buf[0],
+    mpNetData = (data, sock) => {
+      sock.buf = mpConcat([sock.buf, new Uint8Array(data)]);
+      while (sock.buf.length >= 2) {
+        let type = sock.buf[0],
           mult = 1,
           len = 0,
           i = 1,
           ok = !1;
-        while (i < net.buf.length && i <= 4) {
-          let d = net.buf[i++];
+        while (i < sock.buf.length && i <= 4) {
+          let d = sock.buf[i++];
           if (len += (d & 127) * mult, mult *= 128, !(d & 128)) {
             ok = !0;
             break;
           }
         }
-        if (!ok || net.buf.length < i + len) return;
-        let payload = net.buf.slice(i, i + len);
-        net.buf = net.buf.slice(i + len), mpNetPacket(type, payload);
+        if (!ok || sock.buf.length < i + len) return;
+        let payload = sock.buf.slice(i, i + len);
+        sock.buf = sock.buf.slice(i + len), mpNetPacket(type, payload, sock);
       }
     },
     mpNetRejoined = () => {
@@ -18658,16 +18683,25 @@ function Ig() {
       });
     },
     mpNetConnect = brokerIdx => new Promise((resolve, reject) => {
-      let net = mpNetState();
-      net.broker = brokerIdx, net.connected = !1, net.buf = new Uint8Array(0);
+      let net = mpNetState(),
+        sock = net.socks.get(brokerIdx);
+      if (sock && sock.connected && sock.ws && sock.ws.readyState === 1) {
+        resolve();
+        return;
+      }
+      if (!sock) sock = {
+        broker: brokerIdx, ws: null, buf: new Uint8Array(0), pkt: 1,
+        connected: !1, ping: 0, ready: null, reconnect: 0
+      }, net.socks.set(brokerIdx, sock);
+      sock.buf = new Uint8Array(0), sock.connected = !1;
       let ws;
       try {
-        ws = new WebSocket(mpBrokers[brokerIdx], "mqtt");
+        ws = new (mpWsCtor())(mpBrokers[brokerIdx], "mqtt");
       } catch (e) {
         reject(e);
         return;
       }
-      net.ws = ws, ws.binaryType = "arraybuffer";
+      sock.ws = ws, ws.binaryType = "arraybuffer";
       let settled = !1,
         to = setTimeout(() => {
           if (!settled) {
@@ -18677,43 +18711,62 @@ function Ig() {
             } catch (e) {}
             reject(new Error("timeout"));
           }
-        }, 3200);
-      net.ready = () => {
+        }, 6000);
+      sock.ready = () => {
         if (!settled) settled = !0, clearTimeout(to), resolve();
       };
       ws.onopen = () => {
         let vh = mpConcat([mpEncStr("MQTT"), new Uint8Array([4, 2, 0, 45])]);
-        mpWsSend(mpPacket(0x10, mpConcat([vh, mpEncStr("jdc-" + mpRand(12))])));
+        mpWsSend(mpPacket(0x10, mpConcat([vh, mpEncStr("jdc-" + mpRand(12))])), sock);
       };
-      ws.onmessage = e => mpNetData(e.data);
+      ws.onmessage = e => mpNetData(e.data, sock);
       ws.onerror = () => {};
       ws.onclose = () => {
-        if (net.ws && net.ws !== ws) return;
-        clearInterval(net.ping), net.connected = !1;
-        if (net.ws === ws) net.ws = null;
+        if (sock.ws !== ws) return;
+        clearInterval(sock.ping), sock.connected = !1, sock.ws = null;
+        net.connected = mpSocksVivos().length > 0;
+        if (net.ws === ws) net.ws = net.connected ? mpSocksVivos()[0].ws : null;
         if (!settled) {
           settled = !0, clearTimeout(to), reject(new Error("closed"));
           return;
         }
-        if (net.want && net.established) P("⚠️ Conexão da sala caiu — reconectando sozinha…", "bad"), clearTimeout(net.reconnect), net.reconnect = setTimeout(mpNetReconnect, 1200);
+        if (!net.want || !net.established) return;
+        if (net.role === "host") {
+          /* Anfitriao fica em todos os relays: caiu um, reconecta so
+             ele, sem derrubar quem entrou pelos outros. */
+          clearTimeout(sock.reconnect), sock.reconnect = setTimeout(() => {
+            if (net.want && net.role === "host") mpNetConnect(brokerIdx).catch(() => {
+              clearTimeout(sock.reconnect), sock.reconnect = setTimeout(() => {
+                if (net.want && net.role === "host") mpNetConnect(brokerIdx).catch(() => {});
+              }, 8000);
+            });
+          }, 1500);
+        } else if (!net.connected) P("⚠️ Conexão da sala caiu — reconectando sozinha…", "bad"), clearTimeout(net.reconnect), net.reconnect = setTimeout(mpNetReconnect, 1200);
       };
     }),
     mpNetDisconnect = delayMs => {
-      let net = mpNetState();
+      let net = mpNetState(),
+        socks = [...net.socks.values()];
       net.want = !1, net.established = !1, net.ready = null, net.probe = null;
       clearInterval(net.ping), clearTimeout(net.reconnect), clearInterval(net.hello);
-      let ws = net.ws,
-        close = () => {
-          if (net.ws === ws) net.ws = null, net.connected = !1;
-          if (ws) {
+      for (let sock of socks) clearInterval(sock.ping), clearTimeout(sock.reconnect), sock.ready = null;
+      let close = () => {
+        for (let sock of socks) {
+          if (net.socks.get(sock.broker) === sock) net.socks.delete(sock.broker);
+          sock.connected = !1;
+          if (sock.ws) {
             try {
-              ws.send(new Uint8Array([0xe0, 0]));
+              sock.ws.send(new Uint8Array([0xe0, 0]));
             } catch (e) {}
             try {
-              ws.close();
+              sock.ws.close();
             } catch (e) {}
+            sock.ws = null;
           }
-        };
+        }
+        net.connected = mpSocksVivos().length > 0;
+        if (!net.connected) net.ws = null;
+      };
       if (delayMs) {
         /* Espera a fila de envio (bye/hostLeft cifrados) sair antes de
            fechar, senao os outros so percebem pelo timeout. */
@@ -18723,7 +18776,7 @@ function Ig() {
           };
         net.sendQ.then(() => setTimeout(finish, 60));
         setTimeout(finish, delayMs + 600);
-      } else net.connected = !1, close();
+      } else close();
     },
     /* ===== Salas v3: conexao direta entre aparelhos (WebRTC) =====
        Por que a v2 falhava dentro do cartao do Muse mesmo com internet
@@ -19159,19 +19212,16 @@ function Ig() {
       else fecha();
     },
     mpMqttBackground = gen => {
-      /* Reserva fora do cartao: tenta os relays MQTT em segundo plano,
-         sem travar a abertura da sala. Dentro do cartao o WebSocket
-         externo nao sai, entao isso so falha em silencio. */
-      (async () => {
-        let net = mpNetState();
-        for (let b = 0; b < mpBrokers.length; b++) {
-          if (!net.want || net.gen !== gen || net.connected) return;
-          try {
-            await mpNetConnect(b);
-            return;
-          } catch (e) {}
-        }
-      })();
+      /* Anfitriao entra em TODOS os relays ao mesmo tempo: o convidado
+         pode conseguir entrar por qualquer um deles (porta bloqueada
+         numa rede, relay fora do ar em outra) que o anfitriao ja esta
+         la esperando. Dentro do cartao do Muse o WebSocket externo
+         nao sai, entao isso so falha em silencio e vale o WebRTC. */
+      let net = mpNetState();
+      for (let b = 0; b < mpBrokers.length; b++) {
+        if (!net.want || net.gen !== gen) return;
+        mpNetConnect(b).catch(() => {});
+      }
     },
     mpSaveName = name => {
       let m = mpEnsure();
@@ -19198,11 +19248,18 @@ function Ig() {
         gen = ++net.gen;
       net.probeKey = "";
       mpMqttBackground(gen);
-      let sinalOk = !1;
-      try {
-        sinalOk = await mpSigStart();
-      } catch (e) {
-        sinalOk = !1;
+      let sinalOk = !1, sinalPronto = !1;
+      mpSigStart().then(v => {
+        sinalOk = !!v, sinalPronto = !0;
+      }).catch(() => {
+        sinalPronto = !0;
+      });
+      /* Sala abre assim que UM caminho responde: relay MQTT (fora do
+         cartao) ou sinalizacao WebRTC (dentro). O outro continua em
+         segundo plano pra quem entrar pelo outro caminho. */
+      for (let i = 0; i < 56 && m.mode === "connecting" && !net.connected && !sinalOk; i++) {
+        if (sinalPronto && i > 24) break;
+        await new Promise(r => setTimeout(r, 250));
       }
       if (m.mode === "connecting") m.status = "Abrindo sua sala… quase lá", mpUiSync();
       if (m.mode !== "connecting") {
@@ -19211,7 +19268,7 @@ function Ig() {
       }
       if (!sinalOk && !net.connected) {
         m.status = "Abrindo sua sala… conferindo a conexão reserva", mpUiSync();
-        for (let i = 0; i < 32 && !net.connected && m.mode === "connecting"; i++) await new Promise(r => setTimeout(r, 250));
+        for (let i = 0; i < 32 && !net.connected && !sinalOk && m.mode === "connecting"; i++) await new Promise(r => setTimeout(r, 250));
       }
       if (m.mode !== "connecting") {
         mpCleanupNet();
@@ -19232,6 +19289,67 @@ function Ig() {
       }
       mpUiSync();
     },
+    mpJoinMqtt = async code => {
+      /* Relay MQTT: procura o anfitriao em cada relay, duas voltas
+         (na primeira o anfitriao pode ainda estar conectando). A
+         mesma chave nas voltas: se o hello chegou e a resposta se
+         perdeu, o anfitriao reconhece e reenvia o welcome. */
+      let m = mpEnsure(),
+        net = mpNetState();
+      mpSigStop();
+      if (net.rtcPc) try {
+        net.rtcPc.close();
+      } catch (e) {}
+      net.rtcPc = null, net.rtcDc = null, net.want = !0, net.established = !1;
+      m.conn = {
+        open: !0,
+        send(msg) {
+          mpPublish(mpTopic(net.code, "host"), {
+            from: net.guestKey,
+            msg
+          }, mpQos(msg));
+        },
+        close() {}
+      };
+      for (let volta = 0; volta < 2; volta++) {
+        for (let b = 0; b < mpBrokers.length; b++) {
+          if (m.mode !== "connecting") return m.mode === "guest";
+          m.status = volta ? `Procurando a sala ${code}… tentando de novo` : `Procurando a sala ${code}…`, mpUiSync();
+          try {
+            await mpNetConnect(b);
+          } catch (e) {
+            continue;
+          }
+          if (m.mode !== "connecting") return m.mode === "guest";
+          let sendHello = () => {
+            if (m.mode === "connecting" && net.connected) m.conn.send({
+              t: "hello",
+              name: m.myName,
+              st: mpMyState()
+            });
+          };
+          sendHello(), clearInterval(net.hello), net.hello = setInterval(sendHello, 1600);
+          let espera = volta ? 26 : 20;
+          for (let i = 0; i < espera && m.mode === "connecting"; i++) await new Promise(r => setTimeout(r, 200));
+          clearInterval(net.hello);
+          if (m.mode === "guest") return !0;
+          if (m.mode !== "connecting") return !1;
+          mpNetDisconnect(), net.want = !0, net.established = !1;
+        }
+      }
+      return m.mode === "guest";
+    },
+    mpJoinRtc = async () => {
+      /* Direto entre aparelhos: sinalizacao cifrada por HTTPS +
+         canal de dados WebRTC (caminho que funciona no cartao). */
+      let m = mpEnsure(),
+        net = mpNetState();
+      net.gen += 1, net.want = !0;
+      let sinalOk = await mpSigStart();
+      if (m.mode !== "connecting") return m.mode === "guest";
+      if (sinalOk && await mpGuestRtcJoin()) return !0;
+      return m.mode === "guest";
+    },
     mpJoin = async (codeRaw, name) => {
       let m = mpEnsure();
       if (m.mode !== "solo") return;
@@ -19248,53 +19366,12 @@ function Ig() {
         mpFail("Esse navegador não suporta a conexão segura das salas. O jogo solo continua normal.");
         return;
       }
-      /* Caminho principal: sinalizacao por HTTPS + conexao direta
-         WebRTC com o anfitriao (funciona dentro do cartao). */
-      net.gen += 1;
-      let sinalOk = await mpSigStart();
-      if (m.mode !== "connecting") return;
-      if (sinalOk && await mpGuestRtcJoin()) return;
-      if (m.mode !== "connecting") return;
-      /* Reserva (fora do cartao): relay MQTT via WebSocket. */
-      mpSigStop();
-      if (net.rtcPc) try {
-        net.rtcPc.close();
-      } catch (e) {}
-      net.rtcPc = null, net.rtcDc = null, net.guestKey = "g-" + mpRand(10), net.want = !0, net.established = !1;
-      m.status = `Procurando a sala ${code}…`, mpUiSync();
-      m.conn = {
-        open: !0,
-        send(msg) {
-          mpPublish(mpTopic(net.code, "host"), {
-            from: net.guestKey,
-            msg
-          }, mpQos(msg));
-        },
-        close() {}
-      };
-      for (let b = 0; b < mpBrokers.length; b++) {
-        if (m.mode !== "connecting") return;
-        try {
-          await mpNetConnect(b);
-        } catch (e) {
-          continue;
-        }
-        if (m.mode !== "connecting") return;
-        let sendHello = () => {
-          if (m.mode === "connecting" && net.connected) m.conn.send({
-            t: "hello",
-            name: m.myName,
-            st: mpMyState()
-          });
-        };
-        sendHello(), clearInterval(net.hello), net.hello = setInterval(sendHello, 2500);
-        for (let i = 0; i < 25 && m.mode === "connecting"; i++) await new Promise(r => setTimeout(r, 200));
-        clearInterval(net.hello);
-        if (m.mode === "guest") return;
-        if (m.mode !== "connecting") return;
-        mpNetDisconnect(), net.want = !0;
-      }
-      if (m.mode === "connecting") mpFail(`Não achei a sala ${code}, ou a conexão direta com o anfitrião não fechou. Confere o código e se ele tá com o jogo aberto na sala — e tenta de novo. Seu progresso tá salvo.`);
+      /* Fora do cartao (GitHub/navegador): relay primeiro, que nao
+         depende de NAT nem de TURN; WebRTC vira reserva. Dentro do
+         cartao o relay nao sai, entao la o WebRTC vem primeiro. */
+      let entrou = mpForaDoCartao() ? await mpJoinMqtt(code) || await mpJoinRtc() : await mpJoinRtc() || await mpJoinMqtt(code);
+      if (entrou || m.mode === "guest") return;
+      if (m.mode === "connecting") mpFail(`Não achei a sala ${code}. Confere o código e se o anfitrião tá com o jogo aberto na sala — e tenta de novo. Seu progresso tá salvo.`);
     },
     mpTick = dt => {
       let m = mpEnsure();
