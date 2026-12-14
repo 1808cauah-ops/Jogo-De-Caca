@@ -17837,6 +17837,7 @@ function Ig() {
         m.myPosX = s.px, m.myPosY = s.py, m.myPosT = agora;
       } else if (m.myPosX === null) m.myPosX = s.px, m.myPosY = s.py, m.myPosT = agora;
       return {
+        ts: agora,
         x: Math.round(s.px),
         y: Math.round(s.py),
         vx: Math.round(m.myVx),
@@ -17881,7 +17882,12 @@ function Ig() {
       }
       p.tx = novoTx, p.ty = novoTy, p.txAt = agora;
       if (p.x === void 0) p.x = p.tx, p.y = p.ty;
-      p.aim = num(st.aim, p.aim ?? 0), p.facing = num(st.facing, p.facing ?? 0);
+      p.aimRaw = num(st.aim, p.aimRaw ?? p.aim ?? 0), p.facingRaw = num(st.facing, p.facingRaw ?? p.facing ?? 0);
+      if (p.aim === void 0) p.aim = p.aimRaw, p.facing = p.facingRaw;
+      let senderTs = num(st.ts, agora);
+      if (!isFinite(senderTs) || Math.abs(agora - senderTs) > 86400000) senderTs = agora;
+      p.ts = senderTs;
+      mpPushSnap(p, senderTs, agora, novoTx, novoTy, p.vx || 0, p.vy || 0, p.aimRaw, p.facingRaw);
       p.crouch = !!st.crouch, p.mounted = !!st.mounted, p.dead = !!st.dead;
       p.hpFrac = Math.max(0, Math.min(1, num(st.hpFrac, 1))), p.weapon = typeof st.weapon === "string" ? st.weapon : "rifle22";
       p.sprint = !!st.sprint, p.bush = !!st.bush, p.dailyDone = st.dailyDone === !0;
@@ -17893,8 +17899,10 @@ function Ig() {
           seed: Math.random() * 100
         });
         hh.breed = st.horse.breed, hh.name = typeof st.horse.name === "string" ? st.horse.name.slice(0, 24) : "Cavalo";
-        hh.tx = num(st.horse.x, hh.x), hh.ty = num(st.horse.y, hh.y), hh.txAt = agora, hh.angle = num(st.horse.angle, hh.angle ?? 0);
+        hh.tx = num(st.horse.x, hh.x), hh.ty = num(st.horse.y, hh.y), hh.txAt = agora, hh.angleRaw = num(st.horse.angle, hh.angleRaw ?? hh.angle ?? 0);
+        if (hh.angle === void 0) hh.angle = hh.angleRaw;
         if (typeof st.horse.vx === "number" && isFinite(st.horse.vx) && typeof st.horse.vy === "number" && isFinite(st.horse.vy)) hh.vx = Math.max(-750, Math.min(750, st.horse.vx)), hh.vy = Math.max(-750, Math.min(750, st.horse.vy));
+        mpPushSnap(hh, senderTs, agora, hh.tx, hh.ty, hh.vx || 0, hh.vy || 0, hh.angleRaw);
         hh.gait = num(st.horse.gait, hh.gait ?? 0), hh.saddle = Math.max(0, Math.min(3, Math.floor(num(st.horse.saddle, 0))));
       } else p.horse = null;
       p.lastSeen = Date.now();
@@ -18048,12 +18056,13 @@ function Ig() {
           color: p.color,
           isHost: !1,
           st: {
+            ts: p.ts || Date.now(),
             x: Math.round(p.tx ?? p.x ?? L.x),
             y: Math.round(p.ty ?? p.y ?? L.y),
             vx: Math.round(p.vx || 0),
             vy: Math.round(p.vy || 0),
-            aim: p.aim ?? 0,
-            facing: p.facing ?? 0,
+            aim: p.aimRaw ?? p.aim ?? 0,
+            facing: p.facingRaw ?? p.facing ?? 0,
             crouch: !!p.crouch,
             mounted: !!p.mounted,
             dead: !!p.dead,
@@ -18069,7 +18078,7 @@ function Ig() {
               y: Math.round(p.horse.ty ?? p.horse.y),
               vx: Math.round(p.horse.vx || 0),
               vy: Math.round(p.horse.vy || 0),
-              angle: p.horse.angle ?? 0,
+              angle: p.horse.angleRaw ?? p.horse.angle ?? 0,
               gait: p.horse.gait ?? 0,
               saddle: p.horse.saddle ?? 0
             } : null
@@ -18606,8 +18615,12 @@ function Ig() {
         return net.key = null, net.topicCode = "", !1;
       }
     },
-    mpPublishRaw = (topic, envelope, qos, sock) => {
+    mpPublishRaw = (topic, envelope, qos, sock, efemero) => {
       if (!sock || !sock.ws || sock.ws.readyState !== 1) return !1;
+      /* Posicao velha na fila so serve pra chegar em rajada e
+         travar o boneco: se o socket entupiu, pula essa e manda
+         a proxima, fresquinha. */
+      if (efemero && sock.ws.bufferedAmount > 65536) return !1;
       let id = sock.pkt++ % 65535 + 1,
         head = mpEncStr(topic),
         body = new TextEncoder().encode(JSON.stringify(envelope)),
@@ -18644,7 +18657,8 @@ function Ig() {
               iv: mpB64(iv),
               d: mpB64(new Uint8Array(cipher))
             };
-          for (let sock of socks) mpPublishRaw(topic, env, qos, sock);
+          let efemero = envelope.msg && ["players", "snap", "far", "state"].includes(envelope.msg.t);
+          for (let sock of socks) mpPublishRaw(topic, env, qos, sock, efemero);
         } catch (e) {}
       });
       return !0;
@@ -19125,10 +19139,13 @@ function Ig() {
         _dc: null,
         _fila: [],
         send(msg) {
-          if (this._dc && this._dc.readyState === "open") try {
-            this._dc.send(JSON.stringify(msg));
-          } catch (e) {}
-          else if (this._fila.length < 60) this._fila.push(msg);
+          let efemero = ["players", "snap", "far", "state"].includes(msg.t);
+          if (this._dc && this._dc.readyState === "open") {
+            if (efemero && this._dc.bufferedAmount > 65536) return;
+            try {
+              this._dc.send(JSON.stringify(msg));
+            } catch (e) {}
+          } else if (!efemero && this._fila.length < 60) this._fila.push(msg);
         },
         close() {
           let p = mpNetState().rtcPeers.get(guestKey);
@@ -19220,10 +19237,13 @@ function Ig() {
         _rtc: !0,
         _fila: [],
         send(msg) {
-          if (dc.readyState === "open") try {
-            dc.send(JSON.stringify(msg));
-          } catch (e) {}
-          else if (this._fila.length < 60) this._fila.push(msg);
+          let efemero = ["players", "snap", "far", "state"].includes(msg.t);
+          if (dc.readyState === "open") {
+            if (efemero && dc.bufferedAmount > 65536) return;
+            try {
+              dc.send(JSON.stringify(msg));
+            } catch (e) {}
+          } else if (!efemero && this._fila.length < 60) this._fila.push(msg);
         },
         close() {
           try {
@@ -19488,50 +19508,116 @@ function Ig() {
       if (entrou || m.mode === "guest") return;
       if (m.mode === "connecting") mpFail(`Não achei a sala ${code}. Confere o código e se o anfitrião tá com o jogo aberto na sala — e tenta de novo. Seu progresso tá salvo.`);
     },
+    mpPushSnap = (e, ts, agora, x, y, vx, vy, ang, ang2) => {
+      /* Guarda a posicao com o relogio de quem mandou. Pacote que
+         chega em rajada (relay/celular) nao vira pulo: o desenho
+         interpola entre snapshots pelo tempo do remetente, um
+         pouquinho atras do ao vivo (atraso adapta ao jitter). */
+      if (!e.buf) e.buf = [], e.offs = [], e.jitter = null, e.sx = null, e.sy = null, e.sAim = null, e.sAim2 = null;
+      if (ang2 === void 0) ang2 = ang;
+      let last = e.buf[e.buf.length - 1];
+      if (last && ts <= last.ts) return;
+      if (last && Math.hypot(x - last.x, y - last.y) > 460) e.buf = [], e.sx = null, e.sy = null, e.sAim = null, e.sAim2 = null, last = null;
+      if (!last && e.sx === null) e.sx = x, e.sy = y, e.sAim = ang, e.sAim2 = ang2;
+      e.buf.push({
+        ts, x, y, vx, vy, ang, ang2
+      });
+      while (e.buf.length > 40 || (e.buf.length > 1 && e.buf[0].ts < ts - 1500)) e.buf.shift();
+      let off = agora - ts;
+      e.offs.push([agora, off]);
+      while (e.offs.length && (agora - e.offs[0][0] > 4000 || e.offs.length > 90)) e.offs.shift();
+      let minOff = Math.min(...e.offs.map(o => o[1])),
+        amostra = Math.max(0, Math.min(500, off - minOff));
+      e.jitter = e.jitter === null ? amostra : e.jitter * 0.9 + amostra * 0.1;
+      e.minOff = minOff;
+    },
     mpSmoothEnt = (e, dt, agora) => {
       if (e.x === void 0 || e.tx === void 0) return 0;
-      let idade = Math.max(0, (agora - (e.txAt || agora)) / 1000),
-        vx = e.vx || 0,
-        vy = e.vy || 0,
-        vel = Math.hypot(vx, vy),
-        escala = idade < 0.4 ? 1 : Math.max(0, 1 - (idade - 0.4) * 2.5),
-        gx = e.tx + vx * Math.min(idade, 0.28),
-        gy = e.ty + vy * Math.min(idade, 0.28),
-        dx = gx - e.x,
-        dy = gy - e.y,
-        dist = Math.hypot(dx, dy),
-        ox = e.x,
+      let ox = e.x,
         oy = e.y;
-      if (dist > 460) e.x = gx, e.y = gy;
-      else {
-        let k = Math.min(1, dt * 11),
-          mx = vx * escala * dt + dx * k,
-          my = vy * escala * dt + dy * k,
-          ml = Math.hypot(mx, my),
-          teto = (vel * 1.7 + 280) * dt;
-        if (ml > teto && ml > 0) mx *= teto / ml, my *= teto / ml;
-        e.x += mx, e.y += my;
+      if (!e.buf || !e.buf.length) {
+        e.x = e.tx, e.y = e.ty;
+        return Math.hypot(e.x - ox, e.y - oy);
       }
+      let atraso = Math.max(100, Math.min(300, 60 + (e.jitter || 0) * 1.6)),
+        rt = agora - (e.minOff || 0) - atraso,
+        buf = e.buf,
+        primeiro = buf[0],
+        ultimo = buf[buf.length - 1],
+        gx, gy, gang, gang2;
+      if (rt <= primeiro.ts) gx = primeiro.x, gy = primeiro.y, gang = primeiro.ang, gang2 = primeiro.ang2;
+      else if (rt >= ultimo.ts) {
+        /* Buffer secou (pacote atrasado): continua na velocidade
+           dele e vai freando, em vez de congelar e depois pular. */
+        let idade = rt - ultimo.ts,
+          eff = (idade <= 300 ? idade : 300 + (Math.min(idade, 700) - 300) * 0.4) / 1000;
+        gx = ultimo.x + ultimo.vx * eff, gy = ultimo.y + ultimo.vy * eff, gang = ultimo.ang, gang2 = ultimo.ang2;
+      } else {
+        let a = primeiro,
+          b = ultimo;
+        for (let i = buf.length - 2; i >= 0; i--) if (buf[i].ts <= rt) {
+          a = buf[i], b = buf[i + 1];
+          break;
+        }
+        let h = Math.max(1, b.ts - a.ts) / 1000,
+          f = Math.max(0, Math.min(1, (rt - a.ts) / (b.ts - a.ts))),
+          f2 = f * f,
+          f3 = f2 * f,
+          h00 = 2 * f3 - 3 * f2 + 1,
+          h10 = f3 - 2 * f2 + f,
+          h01 = -2 * f3 + 3 * f2,
+          h11 = f3 - f2;
+        gx = h00 * a.x + h10 * h * a.vx + h01 * b.x + h11 * h * b.vx;
+        gy = h00 * a.y + h10 * h * a.vy + h01 * b.y + h11 * h * b.vy;
+        let da = b.ang - a.ang;
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        gang = a.ang + da * f;
+        let da2 = b.ang2 - a.ang2;
+        while (da2 > Math.PI) da2 -= Math.PI * 2;
+        while (da2 < -Math.PI) da2 += Math.PI * 2;
+        gang2 = a.ang2 + da2 * f;
+      }
+      /* Suavizacao final da saida: mata o tranco quando o buffer
+         volta a encher depois de uma rajada. */
+      if (e.sx === null || Math.hypot(gx - e.sx, gy - e.sy) > 460) e.sx = gx, e.sy = gy, e.sAim = gang, e.sAim2 = gang2;
+      else {
+        let k = 1 - Math.exp(-Math.max(0.001, Math.min(0.1, dt)) / 0.045);
+        e.sx += (gx - e.sx) * k, e.sy += (gy - e.sy) * k;
+        let da = gang - (e.sAim ?? gang);
+        while (da > Math.PI) da -= Math.PI * 2;
+        while (da < -Math.PI) da += Math.PI * 2;
+        e.sAim = (e.sAim ?? gang) + da * k;
+        let da2 = gang2 - (e.sAim2 ?? gang2);
+        while (da2 > Math.PI) da2 -= Math.PI * 2;
+        while (da2 < -Math.PI) da2 += Math.PI * 2;
+        e.sAim2 = (e.sAim2 ?? gang2) + da2 * k;
+      }
+      e.x = e.sx, e.y = e.sy, e.aim = e.sAim, e.angle = e.sAim, e.facing = e.sAim2;
       return Math.hypot(e.x - ox, e.y - oy);
     },
     mpTick = dt => {
       let m = mpEnsure();
       if (m.mode !== "host" && m.mode !== "guest") return;
-      let agora = Date.now();
+      /* Relogio real, nao o dt do frame (limitado a 33ms): em
+         celular com fps baixo o dt limitado fazia a posicao sair
+         a 7x/s e o boneco do amigo andar travado. */
+      let agora = Date.now(),
+        dtReal = m.lastTickAt ? Math.max(0.001, Math.min(0.1, (agora - m.lastTickAt) / 1000)) : 0.016;
+      m.lastTickAt = agora;
       for (let p of m.players.values()) {
-        if (p.hurtCd > 0) p.hurtCd -= dt;
+        if (p.hurtCd > 0) p.hurtCd -= dtReal;
         if (p.x !== void 0 && p.tx !== void 0) {
-          let moved = mpSmoothEnt(p, dt, agora);
+          let moved = mpSmoothEnt(p, dtReal, agora);
           p.moving = moved > 0.35;
           if (p.moving) p.gait = (p.gait || 0) + moved * 0.05;
         }
-        if (p.horse && p.horse.tx !== void 0) mpSmoothEnt(p.horse, dt, agora);
+        if (p.horse && p.horse.tx !== void 0) mpSmoothEnt(p.horse, dtReal, agora);
       }
-      m.stateT -= dt, m.snapT -= dt, m.farT -= dt, m.horseT -= dt;
       if (m.mode === "guest") {
-        if (m.horseT <= 0) m.horseT = 3.5, cavalosSincronizar();
-        if (m.stateT <= 0) {
-          m.stateT = 0.05;
+        if (agora >= (m.nextHorseAt || 0)) m.nextHorseAt = agora + 3500, cavalosSincronizar();
+        if (agora >= (m.nextStateAt || 0)) {
+          m.nextStateAt = agora + 50;
           if (m.conn && m.conn.open) try {
             m.conn.send({
               t: "state",
@@ -19543,14 +19629,13 @@ function Ig() {
         if (Date.now() - m.lastHostMsg > 22000) mpHostGone("Perdi o contato com o anfitrião e a sala fechou. Você voltou pro solo — seu progresso tá salvo.");
         return;
       }
-      let now = Date.now();
-      for (let p of [...m.players.values()]) if (now - (p.lastSeen || now) > 25000) mpHostDrop(p.conn);
-      if (m.stateT <= 0) m.stateT = 0.05, mpBroadcast(mpPlayersMsg());
-      if (m.snapT <= 0 && m.players.size) m.snapT = 0.11, mpBroadcast({
+      for (let p of [...m.players.values()]) if (agora - (p.lastSeen || agora) > 25000) mpHostDrop(p.conn);
+      if (agora >= (m.nextStateAt || 0)) m.nextStateAt = agora + 50, mpBroadcast(mpPlayersMsg());
+      if (m.players.size && agora >= (m.nextSnapAt || 0)) m.nextSnapAt = agora + 110, mpBroadcast({
         t: "snap",
         a: mpSnapList(!0)
       });
-      if (m.farT <= 0 && m.players.size) m.farT = 1, mpBroadcast({
+      if (m.players.size && agora >= (m.nextFarAt || 0)) m.nextFarAt = agora + 1000, mpBroadcast({
         t: "far",
         a: mpSnapList(!1)
       });
