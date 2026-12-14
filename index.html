@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="only light" />
     <meta name="theme-color" content="#16281a" />
     <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
          lives outside the space's routes and fails auth. -->
@@ -23,10 +23,14 @@
 /* No pull-to-refresh / overscroll reload while hunting: a stray drag
    must never restart the page mid-game. */
 html,body,[data-generated-space-root]{overscroll-behavior:none}
-/* Paleta fixa do jogo (escura) dentro e fora do Muse: sem isso o
-   navegador em modo escuro forcado inverte/lava as cores das
-   cutscenes e lojas no arquivo exportado. */
-:root{color-scheme:dark}
+/* O jogo tem paleta propria fixa (pergaminho claro, cutscenes
+   coloridas). "only light" e o opt-out oficial: diz ao navegador
+   (Samsung Internet/Chrome em modo escuro forcado) pra NAO inverter
+   nem escurecer a pagina. Declarar "dark" fazia o contrario no
+   celular do Caua: mapa marrom escuro e cutscenes lavadas, enquanto
+   nos outros celulares tava normal. */
+:root{color-scheme:only light}
+html,body,[data-generated-space-root],input,textarea,select,button{color-scheme:only light}
 html,body{background:#16281a}
 [data-generated-space-root],#cacaSaveBtn,.caca-overlay{forced-color-adjust:none}
 #cacaSaveBtn{
@@ -18330,7 +18334,7 @@ function Ig() {
         let reconectou = m.mode === "guest";
         m.mode = "guest", m.myId = msg.id, m.myColor = msg.color || m.myColor, m.code = msg.code || m.code, m.status = "", m.error = "";
         mpNetState().established = !0, mpNetState().rtcRetry = 0, clearInterval(mpNetState().hello);
-        if (!m.conn || !m.conn._rtc) mpSigStop();
+        if (!m.conn || !m.conn._rtc) mpSigStop(), mpGuestPruneSocks();
         if (!reconectou) {
           X.current.animals = [], X.current.herds = {}, m.rep.clear();
           if (Ta.current !== "playing") rb();
@@ -18427,7 +18431,7 @@ function Ig() {
       if (!m.net) m.net = {
         ws: null, broker: 0, pkt: 1, buf: new Uint8Array(0), connected: !1, socks: new Map(),
         want: !1, established: !1, role: "", code: "", guestKey: "", probeKey: "",
-        ping: 0, reconnect: 0, hello: 0, ready: null, probe: null,
+        ping: 0, reconnect: 0, hello: 0, ready: null, probe: null, mqttRetry: 0, lastSock: null,
         key: null, topicCode: "", sendQ: Promise.resolve(), recvQ: Promise.resolve(),
         gen: 0, rtcPeers: new Map(), rtcPc: null, rtcDc: null, rtcRetry: 0,
         sigAbort: null, sigOn: !1, sigGen: 0, sigSeen: new Set(), sigChunks: new Map(), sigLast: 0
@@ -18479,6 +18483,28 @@ function Ig() {
       return !1;
     },
     mpSocksVivos = () => [...mpNetState().socks.values()].filter(s => s.connected && s.ws && s.ws.readyState === 1),
+    mpGuestPruneSocks = () => {
+      /* O convidado procura a sala em todos os relays ao mesmo tempo;
+         depois que entra, fica so no relay que entregou o welcome
+         (o anfitriao ta nele com certeza), senao cada mensagem do
+         jogo chegaria duplicada por relay. */
+      let net = mpNetState(), vivos = mpSocksVivos();
+      if (vivos.length <= 1) {
+        if (vivos[0]) net.broker = vivos[0].broker;
+        return;
+      }
+      let keep = vivos.includes(net.lastSock) ? net.lastSock : vivos[0];
+      net.broker = keep.broker, net.ws = keep.ws;
+      for (let sock of vivos) if (sock !== keep) {
+        clearInterval(sock.ping), clearTimeout(sock.reconnect), sock.connected = !1;
+        let ws = sock.ws;
+        sock.ws = null, net.socks.delete(sock.broker);
+        try {
+          ws && ws.close();
+        } catch (e) {}
+      }
+      net.connected = !0;
+    },
     mpB64 = bytes => {
       let bin = "";
       for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
@@ -18640,7 +18666,7 @@ function Ig() {
         } catch (e) {
           return;
         }
-        if (env && (env.e || env.msg && typeof env.msg === "object")) mpNetRoute(topic, env);
+        if (env && (env.e || env.msg && typeof env.msg === "object")) mpNetState().lastSock = sock, mpNetRoute(topic, env);
       }
     },
     mpNetData = (data, sock) => {
@@ -18748,7 +18774,7 @@ function Ig() {
       let net = mpNetState(),
         socks = [...net.socks.values()];
       net.want = !1, net.established = !1, net.ready = null, net.probe = null;
-      clearInterval(net.ping), clearTimeout(net.reconnect), clearInterval(net.hello);
+      clearInterval(net.ping), clearTimeout(net.reconnect), clearInterval(net.hello), clearInterval(net.mqttRetry);
       for (let sock of socks) clearInterval(sock.ping), clearTimeout(sock.reconnect), sock.ready = null;
       let close = () => {
         for (let sock of socks) {
@@ -19215,13 +19241,24 @@ function Ig() {
       /* Anfitriao entra em TODOS os relays ao mesmo tempo: o convidado
          pode conseguir entrar por qualquer um deles (porta bloqueada
          numa rede, relay fora do ar em outra) que o anfitriao ja esta
-         la esperando. Dentro do cartao do Muse o WebSocket externo
-         nao sai, entao isso so falha em silencio e vale o WebRTC. */
-      let net = mpNetState();
-      for (let b = 0; b < mpBrokers.length; b++) {
-        if (!net.want || net.gen !== gen) return;
-        mpNetConnect(b).catch(() => {});
-      }
+         la esperando. Relay que falhar na abertura (rede lenta,
+         queda rapida) tenta de novo a cada 9s enquanto a sala viver:
+         antes, quem falhava no comeco nunca voltava e o convidado
+         que so alcancava aquele relay nao achava a sala. Dentro do
+         cartao do Muse o WebSocket externo nao sai, entao isso so
+         falha em silencio e vale o WebRTC. */
+      let net = mpNetState(),
+        tenta = () => {
+          if (!net.want || net.gen !== gen || net.role !== "host") {
+            clearInterval(net.mqttRetry);
+            return;
+          }
+          for (let b = 0; b < mpBrokers.length; b++) {
+            let sock = net.socks.get(b);
+            if (!sock || !sock.ws) mpNetConnect(b).catch(() => {});
+          }
+        };
+      tenta(), clearInterval(net.mqttRetry), net.mqttRetry = setInterval(tenta, 9000);
     },
     mpSaveName = name => {
       let m = mpEnsure();
@@ -19290,10 +19327,12 @@ function Ig() {
       mpUiSync();
     },
     mpJoinMqtt = async code => {
-      /* Relay MQTT: procura o anfitriao em cada relay, duas voltas
-         (na primeira o anfitriao pode ainda estar conectando). A
-         mesma chave nas voltas: se o hello chegou e a resposta se
-         perdeu, o anfitriao reconhece e reenvia o welcome. */
+      /* Relay MQTT: procura o anfitriao em TODOS os relays ao mesmo
+         tempo (antes era um por vez, duas voltas: em rede de celular
+         isso passava de um minuto e parecia que a sala nao existia).
+         A mesma chave nas tentativas: se o hello chegou e a resposta
+         se perdeu, o anfitriao reconhece e reenvia o welcome. Ao
+         entrar, mpGuestPruneSocks deixa so o relay que respondeu. */
       let m = mpEnsure(),
         net = mpNetState();
       mpSigStop();
@@ -19311,32 +19350,28 @@ function Ig() {
         },
         close() {}
       };
+      let sendHello = () => {
+        if (m.mode === "connecting" && net.connected) m.conn.send({
+          t: "hello",
+          name: m.myName,
+          st: mpMyState()
+        });
+      };
       for (let volta = 0; volta < 2; volta++) {
+        if (m.mode !== "connecting") return m.mode === "guest";
+        m.status = volta ? `Procurando a sala ${code}… tentando de novo` : `Procurando a sala ${code}…`, mpUiSync();
         for (let b = 0; b < mpBrokers.length; b++) {
-          if (m.mode !== "connecting") return m.mode === "guest";
-          m.status = volta ? `Procurando a sala ${code}… tentando de novo` : `Procurando a sala ${code}…`, mpUiSync();
-          try {
-            await mpNetConnect(b);
-          } catch (e) {
-            continue;
-          }
-          if (m.mode !== "connecting") return m.mode === "guest";
-          let sendHello = () => {
-            if (m.mode === "connecting" && net.connected) m.conn.send({
-              t: "hello",
-              name: m.myName,
-              st: mpMyState()
-            });
-          };
-          sendHello(), clearInterval(net.hello), net.hello = setInterval(sendHello, 1600);
-          let espera = volta ? 26 : 20;
-          for (let i = 0; i < espera && m.mode === "connecting"; i++) await new Promise(r => setTimeout(r, 200));
-          clearInterval(net.hello);
-          if (m.mode === "guest") return !0;
-          if (m.mode !== "connecting") return !1;
-          mpNetDisconnect(), net.want = !0, net.established = !1;
+          let sock = net.socks.get(b);
+          if (!sock || !sock.ws) mpNetConnect(b).catch(() => {});
         }
+        sendHello(), clearInterval(net.hello), net.hello = setInterval(sendHello, 1600);
+        let espera = volta ? 40 : 70;
+        for (let i = 0; i < espera && m.mode === "connecting"; i++) await new Promise(r => setTimeout(r, 200));
+        clearInterval(net.hello);
+        if (m.mode === "guest") return !0;
+        if (m.mode !== "connecting") return !1;
       }
+      mpNetDisconnect(), net.want = !0, net.established = !1;
       return m.mode === "guest";
     },
     mpJoinRtc = async () => {
