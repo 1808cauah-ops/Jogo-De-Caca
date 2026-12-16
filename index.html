@@ -12895,7 +12895,7 @@ var ye = 19600,
   }, {
     id: "montanhas",
     name: "Montanha",
-    desc: "Pedra e altura no nordeste: cabra-montesa e puma.",
+    desc: "Pedra e altura no nordeste, com a Montanha da Cachoeira: cabra-montesa, marmota, condor, puma e o panda lendário.",
     rect: {
       x: 14910,
       y: 0,
@@ -13706,7 +13706,7 @@ var Je = [{
     rarity: "Raro",
     find: 3,
     biome: "montanhas",
-    zone: [0.3, 0.35],
+    zone: [0.44, 0.63],
     look: "horns",
     tip: "Chifres curvos gigantes. Nas montanhas, entre as pedras. Cabeçada dói."
   }, {
@@ -13912,7 +13912,7 @@ var Je = [{
     rarity: "Muito raro",
     find: 4,
     biome: "montanhas",
-    zone: [0.65, 0.65],
+    zone: [0.8, 0.84],
     tip: "Quase tão rápido quanto seu sprint e ataca sem avisar. Um tiro de .338 resolve."
   }, {
     id: "bisao",
@@ -14206,7 +14206,11 @@ var Ov = e => e.spawnWeight / Bv * 100,
   Uv = {
     ariranha: [0.3, 0.6],
     tuiuiu: [0.55, 0.35],
-    cervo_pantanal: [0.7, 0.75]
+    cervo_pantanal: [0.7, 0.75],
+    panda: [0.18, 0.8],
+    leopardo_neves: [0.3, 0.52],
+    marmota: [0.52, 0.6],
+    condor: [0.58, 0.62]
   },
   Gg = new Map();
 for (let [e, a, t, n, i, o, r, c, d, g, x, E, w, M] of qv) {
@@ -15452,20 +15456,20 @@ var Ts = [{
     rx: 840,
     ry: 595
   }, {
-    x: 15000,
-    y: 14720,
-    rx: 640,
-    ry: 350
+    x: 17250,
+    y: 4620,
+    rx: 560,
+    ry: 240
   }, {
-    x: 14380,
-    y: 12580,
-    rx: 155,
-    ry: 100
+    x: 16680,
+    y: 3050,
+    rx: 150,
+    ry: 95
   }, {
-    x: 14800,
-    y: 9800,
-    rx: 520,
-    ry: 300
+    x: 16950,
+    y: 900,
+    rx: 460,
+    ry: 260
   }],
   As = [{
     points: [[1330, 5075], [1085, 7175], [1435, 9275], [1155, 11725]],
@@ -15480,10 +15484,10 @@ var Ts = [{
     points: [[910, 12075], [1330, 15050], [980, 17850], [1400, 19460]],
     width: 100
   }, {
-    points: [[14380, 12580], [14680, 12820], [14860, 13100], [15000, 13390]],
+    points: [[16680, 3050], [16960, 3240], [17120, 3420], [17250, 3590]],
     width: 115
   }, {
-    points: [[15000, 11650], [14920, 10900], [14820, 10200], [14800, 9850]],
+    points: [[17250, 1980], [17180, 1500], [17060, 1150], [16950, 920]],
     width: 105
   }];
 function Pv(e, a, t, n, i, o) {
@@ -15502,44 +15506,46 @@ var Dt = (e, a) => Ts.some(t => ((e - t.x) / t.rx) ** 2 + ((a - t.y) / t.ry) ** 
   return !1;
 });
 /* ===== Montanha da Cachoeira =====
-   Macico de pedra na transicao da floresta tropical pras terras
-   altas: rio e nascente no plato, cachoeira descendo a encosta sul
-   ate o lago, trilha de pedra em zigue-zague a leste da queda e
-   caverna atras da parede de agua (so abre pra quem zerou o bioma
-   da montanha no compendio). Geometria pura: desenho, colisao,
-   spawn e altura leem daqui, igual no solo, anfitriao e convidado. */
+   Macico de pedra DENTRO do bioma Montanha (nordeste, x 14910-19600,
+   y 0-4900): vale escondido ao norte do macico, plato com rio e
+   nascente, cachoeira descendo a encosta sul ate o lago, trilha de
+   pedra em zigue-zague a leste da queda e caverna atras da parede de
+   agua (so abre pra quem zerou o bioma da montanha no compendio).
+   Nada daqui encosta no Pantanal, na savana ou nas florestas:
+   desenho, colisao, spawn, mapa e altura leem daqui, igual no solo,
+   anfitriao e convidado. */
 var MT = {
-  cx: 15000, cy: 13400, x: 15000, y: 13400, rx: 1280, ry: 1080,
-  plato: { x: 15000, y: 12900, rx: 780, ry: 540 },
-  queda: { x0: 14870, x1: 15130, y0: 13380, y1: 14420 },
-  lago: { x: 15000, y: 14720, rx: 640, ry: 350 },
-  trilha: [[15560, 14620], [16040, 14340], [15620, 14090], [16060, 13830], [15660, 13590], [15900, 13360], [15620, 13060]],
-  caverna: { x: 15000, y: 14080, rx: 580, ry: 430 },
-  alcova: { x: 15000, y: 13600, rx: 400, ry: 230 },
-  passagem: { x0: 14905, x1: 15095, y0: 14160, y1: 14510 },
-  porta: { x0: 14915, x1: 15085, y0: 13730, y1: 13930 },
-  rioCaverna: [[14480, 14360], [14760, 14270], [15000, 14360], [15240, 14270], [15520, 14360]],
-  canal: [[14590, 13770], [15000, 13830], [15410, 13770]],
-  altar: { x: 15000, y: 13580 },
+  cx: 17250, cy: 3550, x: 17250, y: 3550, rx: 1350, ry: 1050,
+  plato: { x: 17250, y: 3200, rx: 760, ry: 500 },
+  queda: { x0: 17120, x1: 17380, y0: 3580, y1: 4480 },
+  lago: { x: 17250, y: 4620, rx: 560, ry: 240 },
+  trilha: [[18060, 4520], [18480, 4300], [18080, 4050], [18460, 3800], [18090, 3560], [18320, 3380], [17960, 3220]],
+  caverna: { x: 17250, y: 3980, rx: 540, ry: 370 },
+  alcova: { x: 17250, y: 3680, rx: 380, ry: 200 },
+  passagem: { x0: 17155, x1: 17345, y0: 4080, y1: 4500 },
+  porta: { x0: 17160, x1: 17340, y0: 3760, y1: 3920 },
+  rioCaverna: [[16760, 4240], [17020, 4160], [17250, 4240], [17480, 4160], [17740, 4240]],
+  canal: [[16860, 3880], [17250, 3940], [17640, 3880]],
+  altar: { x: 17250, y: 3660 },
   cristais: [
-    { id: "asa", nome: "cristal da asa", bicho: "condor", x: 14660, y: 14010, cor: "#7deffc" },
-    { id: "chifre", nome: "cristal do chifre", bicho: "cabra-montesa", x: 14890, y: 13955, cor: "#ffd76a" },
-    { id: "pegada", nome: "cristal da pegada", bicho: "marmota", x: 15110, y: 13955, cor: "#9be29b" },
-    { id: "garra", nome: "cristal da garra", bicho: "puma", x: 15340, y: 14010, cor: "#ff9ec4" }
+    { id: "asa", nome: "cristal da asa", bicho: "condor", x: 16910, y: 3960, cor: "#7deffc" },
+    { id: "chifre", nome: "cristal do chifre", bicho: "cabra-montesa", x: 17140, y: 3910, cor: "#ffd76a" },
+    { id: "pegada", nome: "cristal da pegada", bicho: "marmota", x: 17360, y: 3910, cor: "#9be29b" },
+    { id: "garra", nome: "cristal da garra", bicho: "puma", x: 17590, y: 3960, cor: "#ff9ec4" }
   ],
   ordemCristais: ["asa", "chifre", "pegada", "garra"],
   comportas: [
-    { id: "sol", nome: "comporta do sol", x: 14640, y: 14250 },
-    { id: "rio", nome: "comporta do rio", x: 15000, y: 14330 },
-    { id: "lua", nome: "comporta da lua", x: 15360, y: 14250 }
+    { id: "sol", nome: "comporta do sol", x: 16890, y: 4210 },
+    { id: "rio", nome: "comporta do rio", x: 17250, y: 4240 },
+    { id: "lua", nome: "comporta da lua", x: 17610, y: 4210 }
   ],
   ordemComportas: ["lua", "sol", "rio"],
-  vale: { x: 15000, y: 10150, rx: 1900, ry: 1550 },
-  valeLago: { x: 14800, y: 9800, rx: 520, ry: 300 },
-  tunel: { x0: 14885, x1: 15115, y0: 11680, y1: 13620 },
-  passagemLarga: [[16450, 11350], [16780, 12400], [16680, 13600], [16250, 14450], [15780, 14680]],
-  ruinas: { x: 14050, y: 9600 },
-  acampVale: { x: 15950, y: 10650 }
+  vale: { x: 17250, y: 1150, rx: 1500, ry: 950 },
+  valeLago: { x: 16950, y: 900, rx: 460, ry: 260 },
+  tunel: { x0: 17140, x1: 17360, y0: 1980, y1: 3680 },
+  passagemLarga: [[18800, 1200], [19060, 2050], [19040, 2950], [18960, 3850], [18680, 4520]],
+  ruinas: { x: 16350, y: 850 },
+  acampVale: { x: 18150, y: 1450 }
 };
 function mtElipse(x, y, c) {
   return ((x - c.x) / c.rx) ** 2 + ((y - c.y) / c.ry) ** 2;
@@ -15569,7 +15575,26 @@ function mtDistLinha(x, y, pts) {
 }
 function mtTrilha(x, y) {
   let r = mtDistLinha(x, y, MT.trilha);
-  return { d: r.d, prog: r.prog, na: r.d < 92, molhada: r.d < 92 && x < 15860 && y > 13340 && y < 14160 };
+  return { d: r.d, prog: r.prog, na: r.d < 125, molhada: r.d < 125 && x < 18250 && y > 3650 && y < 4350 };
+}
+function mtPontoTrilha(prog) {
+  let pts = MT.trilha, total = 0, segs = [];
+  for (let i = 0; i < pts.length - 1; i++) { let d = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); segs.push(d); total += d; }
+  let alvo = Math.max(0, Math.min(1, prog)) * total;
+  for (let i = 0; i < segs.length; i++) {
+    if (alvo <= segs[i] || i === segs.length - 1) {
+      let t = segs[i] ? Math.max(0, Math.min(1, alvo / segs[i])) : 0;
+      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t];
+    }
+    alvo -= segs[i];
+  }
+  return pts[pts.length - 1];
+}
+function mtAreaLivre(x, y) {
+  /* Onde arvore/pedra/arbusto nao pode nascer: trilha, plato, vale,
+     passagem larga, caverna e lago ficam limpos pra nao travar o
+     caminho de ninguem. */
+  return mtTrilha(x, y).d < 175 || mtNoPlato(x, y) || mtNoVale(x, y) || mtNaCaverna(x, y) || mtElipse(x, y, MT.lago) < 1.1 || mtDistLinha(x, y, MT.passagemLarga).d < 200;
 }
 function mtAlt(x, y) {
   /* Altura derivada da posicao: igual em toda tela, sem viajar na
@@ -15614,9 +15639,20 @@ function mtMover(px, py, nx, ny, op) {
   if (mtPermitido(px, ny, op)) return [px, ny];
   if (mtPermitido(nx, py, op)) return [nx, py];
   if (mtPermitido(px, py, op)) return [px, py];
+  /* Save antigo dentro da pedra/vale fechado: projeta pra fora da
+     elipse que prendeu, num patamar seguro, sem teleporte pro meio
+     de outro bioma. */
+  let candidatos = [];
+  if (mtNoVale(px, py)) {
+    let dx = px - MT.vale.x, dy = py - MT.vale.y,
+      k = 1 / Math.max(0.12, Math.sqrt(mtElipse(px, py, MT.vale))) * 1.05;
+    candidatos.push([MT.vale.x + dx * k, MT.vale.y + dy * k]);
+  }
   let dx = px - MT.cx, dy = py - MT.cy,
-    k = 1 / Math.max(0.12, Math.sqrt(mtElipse(px, py, MT))) * 1.04;
-  return [MT.cx + dx * k, MT.cy + dy * k];
+    k = 1 / Math.max(0.12, Math.sqrt(mtElipse(px, py, MT))) * 1.05;
+  candidatos.push([MT.cx + dx * k, MT.cy + dy * k], MT.trilha[0], [MT.lago.x + MT.lago.rx + 160, MT.lago.y]);
+  for (let c of candidatos) if (mtPermitido(c[0], c[1], op)) return c;
+  return candidatos[0];
 }
 function mtEmpurraFora(x, y, op) {
   /* Animal/cavalo: nao entra no macico (lago da base pode) nem no
@@ -15697,7 +15733,7 @@ function Jv() {
     for (let p = 0; E < x && p < x * 14 + 60; p++) {
       let T = d.x + 50 + e() * (d.w - 100),
         k = d.y + 50 + e() * (d.h - 100);
-      if (!a(T, k, 30) || Dt(T, k) || mtDentroMassif(T, k)) continue;
+      if (!a(T, k, 30) || Dt(T, k) || mtDentroMassif(T, k) || mtAreaLivre(T, k)) continue;
       t.push({
         x: T,
         y: k,
@@ -15712,7 +15748,7 @@ function Jv() {
     for (let p = 0; E < M && p < M * 10 + 40; p++) {
       let T = d.x + 50 + e() * (d.w - 100),
         k = d.y + 50 + e() * (d.h - 100);
-      if (!a(T, k, 10)) continue;
+      if (!a(T, k, 10) || mtAreaLivre(T, k)) continue;
       n.push({
         x: T,
         y: k,
@@ -15725,7 +15761,7 @@ function Jv() {
     for (let p = 0; E < U && p < U * 12 + 40; p++) {
       let T = d.x + 50 + e() * (d.w - 100),
         k = d.y + 50 + e() * (d.h - 100);
-      if (!a(T, k, 0) || Dt(T, k) || mtDentroMassif(T, k)) continue;
+      if (!a(T, k, 0) || Dt(T, k) || mtDentroMassif(T, k) || mtAreaLivre(T, k)) continue;
       i.push({
         x: T,
         y: k,
@@ -16768,19 +16804,25 @@ function Ig() {
       }
     }, []),
     garantirMontanha = le(() => {
-      /* Teste do Caua: enquanto a caverna nao desbloqueou, cada
-         especie-base da montanha (inclusive o panda lendario) tem
-         pelo menos um individuo vivo dentro do bioma, bem espacado.
-         Depois que abre, volta o spawn normal (lendario 3%). */
+      /* Garantia de teste do Caua: enquanto a caverna nao abrir, na
+         entrada da sessao e a cada respawn de 5 min tem UM de cada
+         especie-base da floresta temperada, da floresta tropical e
+         da montanha, cada um spawnado dentro do bioma certo e bem
+         espacado (Kn/Fv leem o territorio da especie e mtBloqueiaSpawn
+         barra macico/vale/lago; cabra, marmota e condor tambem tem o
+         bando do plato via spawnTopo). Especie ja viva/engajada nao
+         duplica. Lendario/mitico da garantia (gorila, saola, okapi,
+         panda) nao somem pelo relogio de 15 min enquanto a caverna
+         tiver fechada; depois que abre, volta o normal: lendario 3%
+         e mitico 1% por respawn. Os 8 raros do Vale ficam fora.
+         Solo/anfitriao garante; convidado recebe as replicas. */
       let l = X.current;
-      if (l.save.cavernaAberta || l.cavAnim >= 1) return;
-      let rect = pa("montanhas").rect;
-      for (let sp of Je.filter(q => q.biome === "montanhas")) {
-        let vivo = l.animals.some(a => a.state !== "dead" && a.sp.id === sp.id && a.x >= rect.x && a.x < rect.x + rect.w && a.y >= rect.y && a.y < rect.y + rect.h);
-        if (vivo) continue;
+      if (mpIsGuest() || l.save.cavernaAberta || l.cavAnim >= 1) return;
+      for (let sp of Je.filter(q => q.biome === "floresta_temperada" || q.biome === "floresta_tropical" || q.biome === "montanhas")) {
+        if (l.animals.some(a => a.state !== "dead" && a.sp.id === sp.id)) continue;
         let a = null;
-        for (let t = 0; t < 6 && !a; t++) a = Kn(sp, !1);
-        if (a && sp.rarity === "Lendário") a.rareT = 900, a.garantia = !0, a.announced = !1;
+        for (let t = 0; t < 10 && !a; t++) a = Kn(sp, !1);
+        if (a && ca[sp.rarity] >= 4) a.rareT = 900, a.garantia = !0, a.announced = !1;
       }
     }, [Kn]),
     spawnVale = le(() => {
@@ -17318,7 +17360,7 @@ function Ig() {
             s.escorregaT = (s.escorregaT || 0) + l;
             if (s.escorregaT > 2.2) {
               s.escorregaT = 0, s.stamina = Math.max(0, s.stamina - 12);
-              let volta = MT.trilha[Math.max(0, Math.floor(mtT.prog * (MT.trilha.length - 1)))];
+              let volta = mtPontoTrilha(Math.max(0, mtT.prog - 0.03));
               s.px = volta[0], s.py = volta[1], Aa(s.px, s.py, "#bcd8e8", 10, 70), Re(s.px, s.py - 40, "Escorregou na pedra molhada!", "#bcd8e8", 16), I("agua");
             }
           } else s.escorregaT = 0;
@@ -17723,7 +17765,7 @@ function Ig() {
            volta pra perto dela; depois fica aberta pra sempre. */
         if (s.cavAnim < 1 && biomaMontanha().completo) {
           let pts = [{ x: s.px, y: s.py }, ...mpRemotePositions()];
-          if (!s.cutsceneT && pts.some(pt => Math.hypot(pt.x - 15000, pt.y - 14380) < 980)) {
+          if (!s.cutsceneT && pts.some(pt => Math.hypot(pt.x - MT.cx, pt.y - 4400) < 980)) {
             s.cutsceneT = 0.001, I("cachoeira"), mpFeed("💧 A cachoeira tá se dividindo…", "good");
           }
           if (s.cutsceneT) {
@@ -17934,12 +17976,12 @@ function Ig() {
         l.fillStyle = "#4a4238", l.beginPath(), l.arc(0, 58, 24, 0, Math.PI * 2), l.fill(), l.fillStyle = "#2c2620", l.beginPath(), l.arc(0, 58, 15, 0, Math.PI * 2), l.fill();
         l.restore();
         /* trilha do vale e passagem larga */
-        linha([[15000, 11680], [15180, 10960], [15600, 10760], [15950, 10650]], 34, "rgba(180,155,109,0.55)");
+        linha([[MT.cx, 2050], [17600, 1750], [17950, 1550], [MT.acampVale.x, MT.acampVale.y]], 34, "rgba(180,155,109,0.55)");
         if (e.valeAberto) linha(MT.passagemLarga, 120, "rgba(160,138,96,0.5)"), linha(MT.passagemLarga, 62, "rgba(196,172,122,0.65)");
         /* nevoa do vale */
         for (let i = 0; i < 5; i++) {
-          let y = MT.vale.y - 900 + i * 430 + Math.sin(t * 0.24 + i * 2) * 26;
-          l.fillStyle = `rgba(232,242,238,${e.valeAberto ? 0.13 : 0.3})`, l.beginPath(), l.ellipse(MT.vale.x + Math.sin(t * 0.16 + i) * 180, y, 1500, 120, 0, 0, Math.PI * 2), l.fill();
+          let y = MT.vale.y - 720 + i * 360 + Math.sin(t * 0.24 + i * 2) * 26;
+          l.fillStyle = `rgba(232,242,238,${e.valeAberto ? 0.13 : 0.3})`, l.beginPath(), l.ellipse(MT.vale.x + Math.sin(t * 0.16 + i) * 180, y, MT.vale.rx * 0.92, 110, 0, 0, Math.PI * 2), l.fill();
         }
         if (!e.valeAberto) {
           l.strokeStyle = "rgba(90,82,66,0.9)", l.lineWidth = 54, l.beginPath(), l.ellipse(MT.vale.x, MT.vale.y, MT.vale.rx - 20, MT.vale.ry - 20, 0, 0, Math.PI * 2), l.stroke();
@@ -17957,16 +17999,16 @@ function Ig() {
       for (let i = 0; i < 9; i++) {
         let y = MT.cy + 120 + i * 105;
         l.beginPath();
-        for (let x = MT.cx - 1050; x <= MT.cx + 1050; x += 90) {
+        for (let x = MT.cx - 1150; x <= MT.cx + 1150; x += 90) {
           let yy = y + Math.sin(x / 210 + i * 1.7) * 22;
-          if (x === MT.cx - 1050) l.moveTo(x, yy); else l.lineTo(x, yy);
+          if (x === MT.cx - 1150) l.moveTo(x, yy); else l.lineTo(x, yy);
         }
         l.stroke();
       }
       /* cipo na encosta */
       l.strokeStyle = "rgba(61,115,66,0.75)", l.lineWidth = 6, l.lineCap = "round";
       for (let i = 0; i < 12; i++) {
-        let x = MT.cx - 980 + i * 178 + (i % 3) * 30, y = MT.cy + 60 + (i % 4) * 130;
+        let x = MT.cx - 1100 + i * 200 + (i % 3) * 30, y = MT.cy + 60 + (i % 4) * 130;
         l.beginPath(), l.moveTo(x, y), l.quadraticCurveTo(x + 34, y + 120, x - 12, y + 230), l.stroke();
         l.fillStyle = "rgba(74,140,80,0.8)", l.beginPath(), l.ellipse(x + 16, y + 110, 17, 9, 0.7, 0, Math.PI * 2), l.fill();
       }
@@ -17975,11 +18017,11 @@ function Ig() {
       gp.addColorStop(0, "#6e8c5a"), gp.addColorStop(1, "#55704a");
       el(MT.plato.x, MT.plato.y, MT.plato.rx, MT.plato.ry, gp);
       l.strokeStyle = "rgba(255,248,230,0.5)", l.lineWidth = 7, l.beginPath(), l.ellipse(MT.plato.x, MT.plato.y, MT.plato.rx - 8, MT.plato.ry - 8, 0, Math.PI * 0.08, Math.PI * 0.92), l.stroke();
-      linha([[14380, 12580], [14680, 12820], [14860, 13100], [15000, 13390]], 92, "#3d7ea6");
-      l.save(), l.setLineDash([26, 30]), l.lineDashOffset = -t * 130, linha([[14380, 12580], [14680, 12820], [14860, 13100], [15000, 13390]], 34, "rgba(190,230,245,0.85)"), l.restore();
-      el(14380, 12580, 155, 100, "#4f97bd");
+      linha([[16680, 3050], [16960, 3240], [17120, 3420], [MT.cx, 3590]], 92, "#3d7ea6");
+      l.save(), l.setLineDash([26, 30]), l.lineDashOffset = -t * 130, linha([[16680, 3050], [16960, 3240], [17120, 3420], [MT.cx, 3590]], 34, "rgba(190,230,245,0.85)"), l.restore();
+      el(16680, 3050, 150, 95, "#4f97bd");
       l.fillStyle = "rgba(255,255,255,0.55)";
-      for (let i = 0; i < 5; i++) l.beginPath(), l.ellipse(14380 + Math.sin(t * 1.4 + i * 2.2) * 70, 12580 + Math.cos(t * 1.1 + i) * 38, 26, 6, 0, 0, Math.PI * 2), l.fill();
+      for (let i = 0; i < 5; i++) l.beginPath(), l.ellipse(16680 + Math.sin(t * 1.4 + i * 2.2) * 70, 3050 + Math.cos(t * 1.1 + i) * 38, 26, 6, 0, 0, Math.PI * 2), l.fill();
       for (let i = 0; i < 16; i++) {
         let ang = i * 2.39996 + 0.7, r = 0.45 + (i * 29 % 50) / 100,
           x = MT.plato.x + Math.cos(ang) * MT.plato.rx * r,
@@ -17989,8 +18031,8 @@ function Ig() {
       }
       l.font = "bold 34px Georgia, serif", l.textAlign = "center", l.fillStyle = "rgba(255,248,230,0.42)", l.fillText("MONTANHA DA CACHOEIRA", MT.plato.x, MT.plato.y - MT.plato.ry + 64);
       /* trilha em zigue-zague com degraus */
-      linha(MT.trilha, 104, "rgba(120,104,78,0.85)");
-      linha(MT.trilha, 66, "#a08a64");
+      linha(MT.trilha, 150, "rgba(120,104,78,0.85)");
+      linha(MT.trilha, 96, "#a08a64");
       l.strokeStyle = "rgba(80,66,44,0.75)", l.lineWidth = 7;
       for (let i = 0; i < MT.trilha.length - 1; i++) {
         let [ax, ay] = MT.trilha[i], [bx, by] = MT.trilha[i + 1];
@@ -18010,19 +18052,19 @@ function Ig() {
         l.font = "bold 30px Georgia, serif", l.textAlign = "center";
         let simbolos = ["🪽", "🐐", "🐾", "🐆"];
         simbolos.forEach((sim, i) => {
-          let x = 14680 + i * 215;
-          l.fillStyle = pz.cristais.length > i || pz.etapa > 0 ? "rgba(125,239,252,0.95)" : "rgba(232,220,190,0.75)", l.fillText(sim, x, 13805);
-          l.fillStyle = "rgba(232,220,190,0.6)", l.beginPath(), l.ellipse(x - 18, 13834, 11, 6, 0.5, 0, Math.PI * 2), l.fill(), l.beginPath(), l.ellipse(x + 18, 13846, 11, 6, 0.5, 0, Math.PI * 2), l.fill();
+          let x = MT.cx - 322 + i * 215;
+          l.fillStyle = pz.cristais.length > i || pz.etapa > 0 ? "rgba(125,239,252,0.95)" : "rgba(232,220,190,0.75)", l.fillText(sim, x, 3860);
+          l.fillStyle = "rgba(232,220,190,0.6)", l.beginPath(), l.ellipse(x - 18, 3889, 11, 6, 0.5, 0, Math.PI * 2), l.fill(), l.beginPath(), l.ellipse(x + 18, 3901, 11, 6, 0.5, 0, Math.PI * 2), l.fill();
         });
         l.fillStyle = "rgba(232,220,190,0.8)", l.font = "bold 26px Georgia, serif";
-        l.fillText("☾", 14640, 14170), l.fillText("☀", 15000, 14090), l.fillText("〰", 15360, 14010);
+        l.fillText("☾", MT.comportas[2].x, 4100), l.fillText("☀", MT.cx, 4030), l.fillText("〰", MT.comportas[0].x, 4100);
         l.strokeStyle = "rgba(125,200,230,0.5)", l.lineWidth = 4;
-        [14186, 14106, 14026].forEach(y => { l.beginPath(), l.moveTo(14560, y), l.lineTo(15440, y), l.stroke(); });
+        [4116, 4036, 3956].forEach(y => { l.beginPath(), l.moveTo(MT.cx - 440, y), l.lineTo(MT.cx + 440, y), l.stroke(); });
         /* rio subterraneo + canal da porta */
         linha(MT.rioCaverna, 40 + pz.agua * 62, "#2e6e96");
         l.save(), l.setLineDash([22, 26]), l.lineDashOffset = -t * 110, linha(MT.rioCaverna, 16, "rgba(190,230,245,0.8)"), l.restore();
         linha(MT.canal, 26 + pz.agua * 96, "#2e6e96");
-        if (pz.agua < 0.55) for (let i = 0; i < 5; i++) el(14720 + i * 140, 13802 + Math.sin(i * 2.1) * 16, 44, 24, "#8d8574");
+        if (pz.agua < 0.55) for (let i = 0; i < 5; i++) el(MT.cx - 280 + i * 140, 3910 + Math.sin(i * 2.1) * 16, 44, 24, "#8d8574");
         /* cristais */
         for (let c of MT.cristais) {
           let aceso = pz.etapa > 0 || pz.cristais.includes(c.id),
@@ -18059,8 +18101,8 @@ function Ig() {
         }
         let parede = (1 - abertura) * 86;
         if (parede > 2) {
-          l.fillStyle = "#57503f", l.fillRect(15000 - parede - 86, 13730, 86, 200), l.fillRect(15000 + parede, 13730, 86, 200);
-          l.strokeStyle = "rgba(30,24,16,0.6)", l.lineWidth = 3, l.strokeRect(15000 - parede - 86, 13730, 86, 200), l.strokeRect(15000 + parede, 13730, 86, 200);
+          l.fillStyle = "#57503f", l.fillRect(MT.cx - parede - 86, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0), l.fillRect(MT.cx + parede, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0);
+          l.strokeStyle = "rgba(30,24,16,0.6)", l.lineWidth = 3, l.strokeRect(MT.cx - parede - 86, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0), l.strokeRect(MT.cx + parede, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0);
         }
         /* altar vazio + pegada invertida */
         l.fillStyle = "#6e6552", l.fillRect(MT.altar.x - 74, MT.altar.y - 18, 148, 44), l.fillStyle = "#8d8574", l.fillRect(MT.altar.x - 86, MT.altar.y - 34, 172, 20);
@@ -18068,14 +18110,14 @@ function Ig() {
         /* estalactites */
         l.fillStyle = "#3d342a";
         for (let i = 0; i < 10; i++) {
-          let x = 14540 + i * 102, y = 13696 + (i % 3) * 26;
+          let x = MT.cx - 460 + i * 102, y = 3620 + (i % 3) * 26;
           l.beginPath(), l.moveTo(x - 20, y), l.lineTo(x + 20, y), l.lineTo(x, y + 58 + i % 4 * 14), l.closePath(), l.fill();
         }
       }
       /* cachoeira: parede de agua que se divide no meio */
       let abertura = e.cavAnim * 96,
-        cortinas = [[MT.queda.x0, 15000 - abertura], [15000 + abertura, MT.queda.x1]];
-      if (e.cavAnim > 0.02) el(15000, 14320, 120, 190, "rgba(16,12,9,0.92)");
+        cortinas = [[MT.queda.x0, MT.cx - abertura], [MT.cx + abertura, MT.queda.x1]];
+      if (e.cavAnim > 0.02) el(MT.cx, 4350, 115, 170, "rgba(16,12,9,0.92)");
       for (let [x0, x1] of cortinas) {
         if (x1 - x0 < 8) continue;
         let gq = l.createLinearGradient(x0, 0, x1, 0);
@@ -18092,18 +18134,18 @@ function Ig() {
       }
       /* espuma, spray e nevoa na base + lago */
       for (let i = 0; i < 9; i++) {
-        let x = 14890 + i * 28 + Math.sin(t * 3 + i * 2) * 12,
-          y = 14430 + Math.cos(t * 2.4 + i) * 16;
+        let x = MT.cx - 110 + i * 28 + Math.sin(t * 3 + i * 2) * 12,
+          y = 4490 + Math.cos(t * 2.4 + i) * 16;
         el(x, y, 42 + i % 3 * 14, 15, "rgba(255,255,255,0.75)");
       }
       for (let i = 0; i < 7; i++) {
-        let x = 14920 + i * 27, y = 14360 - ((t * 90 + i * 61) % 190);
+        let x = MT.cx - 80 + i * 27, y = 4420 - ((t * 90 + i * 61) % 190);
         el(x, y, 30 + i % 3 * 12, 20, "rgba(225,242,248,0.28)");
       }
       l.strokeStyle = "rgba(255,255,255,0.4)", l.lineWidth = 4;
       for (let i = 0; i < 3; i++) {
         let r = 130 + ((t * 60 + i * 90) % 270);
-        l.beginPath(), l.ellipse(15000, 14620, r, r * 0.42, 0, 0, Math.PI * 2), l.stroke();
+        l.beginPath(), l.ellipse(MT.lago.x, MT.lago.y, r, r * 0.42, 0, 0, Math.PI * 2), l.stroke();
       }
     }, [estadoMontanha]),
     cf = le((l, s, f) => {
@@ -18111,8 +18153,8 @@ function Ig() {
         b = u.shake > 0 ? (Math.random() - 0.5) * u.shake : 0,
         y = u.shake > 0 ? (Math.random() - 0.5) * u.shake : 0,
         csK = u.cutsceneT ? Math.min(1, u.cutsceneT / 0.7) * Math.min(1, Math.max(0, (4.4 - u.cutsceneT) / 0.7)) : 0,
-        _ = u.camX + (15000 - u.camX) * csK + b,
-        z = u.camY + (14060 - u.camY) * csK + y;
+        _ = u.camX + (MT.cx - u.camX) * csK + b,
+        z = u.camY + (4050 - u.camY) * csK + y;
         s = s * (1 + csK * 0.6), f = f * (1 + csK * 0.6),
         q = _ - s / 2,
         te = z - f / 2,
@@ -18412,9 +18454,9 @@ function Ig() {
           g.fillStyle = "rgba(74,122,92,0.9)", g.beginPath(), g.ellipse(MT.vale.x * b, MT.vale.y * b, MT.vale.rx * b, MT.vale.ry * b, 0, 0, Math.PI * 2), g.fill();
           g.fillStyle = "#fff8ea", g.font = `bold ${Math.max(7, u * 0.055)}px system-ui, sans-serif`, g.textAlign = "center", g.fillText("Vale", MT.vale.x * b, MT.vale.y * b - MT.vale.ry * b + 10);
         }
-        g.fillStyle = "#7a7264", g.beginPath(), g.moveTo(MT.cx * b, (MT.cy - 1050) * b), g.lineTo((MT.cx + 980) * b, (MT.cy + 820) * b), g.lineTo((MT.cx - 980) * b, (MT.cy + 820) * b), g.closePath(), g.fill();
-        g.fillStyle = "#f2ead8", g.beginPath(), g.moveTo(MT.cx * b, (MT.cy - 1050) * b), g.lineTo((MT.cx + 300) * b, (MT.cy - 480) * b), g.lineTo((MT.cx - 300) * b, (MT.cy - 480) * b), g.closePath(), g.fill();
-        g.strokeStyle = "#7dc8e8", g.lineWidth = Math.max(1.6, 90 * b), g.beginPath(), g.moveTo(15000 * b, MT.queda.y0 * b), g.lineTo(15000 * b, MT.queda.y1 * b), g.stroke();
+        g.fillStyle = "#7a7264", g.beginPath(), g.moveTo(MT.cx * b, (MT.cy - MT.ry) * b), g.lineTo((MT.cx + MT.rx * 0.82) * b, (MT.cy + MT.ry * 0.82) * b), g.lineTo((MT.cx - MT.rx * 0.82) * b, (MT.cy + MT.ry * 0.82) * b), g.closePath(), g.fill();
+        g.fillStyle = "#f2ead8", g.beginPath(), g.moveTo(MT.cx * b, (MT.cy - MT.ry) * b), g.lineTo((MT.cx + 300) * b, (MT.cy - 480) * b), g.lineTo((MT.cx - 300) * b, (MT.cy - 480) * b), g.closePath(), g.fill();
+        g.strokeStyle = "#7dc8e8", g.lineWidth = Math.max(1.6, 90 * b), g.beginPath(), g.moveTo(MT.cx * b, MT.queda.y0 * b), g.lineTo(MT.cx * b, MT.queda.y1 * b), g.stroke();
         g.fillStyle = "#e8a33d", g.beginPath(), g.arc(L.x * b, L.y * b, Math.max(4, L.r * b), 0, Math.PI * 2), g.fill(), g.fillStyle = "#3d2a18", g.font = `bold ${Math.max(9, u * 0.09)}px system-ui, sans-serif`, g.textAlign = "center", g.fillText("$", L.x * b, L.y * b + 3.5);
         df.bg = bg;
       }
@@ -18658,7 +18700,7 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 10,
+  let mpVersao = 11,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
@@ -22174,7 +22216,7 @@ function Ig() {
           }), ": verde comum, azul incomum, roxo raro, rosa muito raro, dourado lendário e ciano mítico. Toca no minimapa pra abrir o mapa em tela cheia. Animal social anda em bando de verdade (antílope de cinco, capivara, rena, bisão, queixada, macaco...): pastam juntos e um tiro espanta o bando todo: presa e herbívoro (e até lobo e coiote) saem correndo pra longe de você, o bando se dispersa em leque e depois se junta de novo. Só bicho de bando realmente perigoso — queixada, javali, bisão, boi-almiscarado e ariranha — pode avançar, e só se tiver ferido e bem de perto; os companheiros fogem, sem ataque em massa. Solitário continua sozinho. Anel vermelho é quem tá te perseguindo — e animal agressivo comum só ataca se você atirar nele: só muito raro e lendário atacam quando você chega perto!"]
         }), h("p", {
           className: "text-sm text-[#6b563e]",
-          children: `São ${Je.length} animais ao todo (100 dos 9 biomas + 8 raros do Vale Escondido). A cada 5 minutos de jogo acontece o respawn: os animais comuns que não estão em ação somem e nasce uma população nova nos biomas certos — quem você tá perseguindo de perto, quem tá ferido na sua frente, atacando ou morto esperando pele não some no meio da caçada. É nesse respawn que rolam os raros: lendário tem 3% de chance de aparecer (um entre leão, hipopótamo, elefante e crocodilo-do-nilo na savana, tigre na taiga, urso-polar na tundra, gorila na floresta tropical e panda-gigante na montanha), e mítico tem 1% (saola e okapi na floresta tropical, leopardo-de-amur na taiga). As rolagens são independentes: pode vir um de cada no mesmo respawn, e só existe um vivo de cada raridade por vez. Quem spawnar fica 15 minutos no mundo e depois some se não for morto — mas nunca no meio de perseguição, ferido em ação ou com você perto. Se ele morrer ou sumir, a próxima chance só vem no respawn seguinte. Na missão diária do caçador clandestino (sozinho perto do portão do acampamento, sem barraca), ele pede a cabeça de um lendário sorteado — mas o bicho NÃO fica garantido: ele só aparece se sair na rolagem de 3% do respawn, no bioma dele, sem chance maior por causa da missão. Se aparecer e você derrubar, decapita ele, entrega a cabeça e recebe $2.000; se esfolar, fica só com a pele e a missão do dia acaba. Todo dia ele volta com um alvo novo. E tiro não chama bicho: quem não foi atingido foge do barulho, então atirar num animal não traz a floresta inteira pra cima de você. Na transição da floresta tropical tem a Montanha da Cachoeira: rio no topo, queda d'água pro lago e trilha de pedra em zigue-zague pra subir a pé (cavalo espera embaixo; subir gasta stamina e pedra molhada escorrega se correr). Completar todas as espécies do bioma Montanha no compêndio faz a cachoeira se dividir e revelar uma caverna com o puzzle dos três rios — resolver abre o Vale Escondido, com 8 espécies raras que só vivem lá (25%, 12% ou 5% por respawn, máx. 4 vivos).`
+          children: `São ${Je.length} animais ao todo (100 dos 9 biomas + 8 raros do Vale Escondido). A cada 5 minutos de jogo acontece o respawn: os animais comuns que não estão em ação somem e nasce uma população nova nos biomas certos — quem você tá perseguindo de perto, quem tá ferido na sua frente, atacando ou morto esperando pele não some no meio da caçada. É nesse respawn que rolam os raros: lendário tem 3% de chance de aparecer (um entre leão, hipopótamo, elefante e crocodilo-do-nilo na savana, tigre na taiga, urso-polar na tundra, gorila na floresta tropical e panda-gigante na montanha), e mítico tem 1% (saola e okapi na floresta tropical, leopardo-de-amur na taiga). As rolagens são independentes: pode vir um de cada no mesmo respawn, e só existe um vivo de cada raridade por vez. Quem spawnar fica 15 minutos no mundo e depois some se não for morto — mas nunca no meio de perseguição, ferido em ação ou com você perto. Se ele morrer ou sumir, a próxima chance só vem no respawn seguinte. Na missão diária do caçador clandestino (sozinho perto do portão do acampamento, sem barraca), ele pede a cabeça de um lendário sorteado — mas o bicho NÃO fica garantido: ele só aparece se sair na rolagem de 3% do respawn, no bioma dele, sem chance maior por causa da missão. Se aparecer e você derrubar, decapita ele, entrega a cabeça e recebe $2.000; se esfolar, fica só com a pele e a missão do dia acaba. Todo dia ele volta com um alvo novo. E tiro não chama bicho: quem não foi atingido foge do barulho, então atirar num animal não traz a floresta inteira pra cima de você. No bioma Montanha, no nordeste, tem a Montanha da Cachoeira: rio no topo, queda d'água pro lago e trilha de pedra em zigue-zague a leste da queda pra subir a pé (cavalo espera embaixo; subir gasta stamina e pedra molhada escorrega se correr). Enquanto a caverna atrás da cachoeira não abrir, na entrada do jogo e a cada respawn tem um de cada espécie da floresta temperada, da floresta tropical e da montanha spawnado no bioma certo, bem espaçado — depois que ela abrir, volta o spawn normal com lendário 3% e mítico 1%. Completar todas as espécies do bioma Montanha no compêndio faz a cachoeira se dividir e revelar uma caverna com o puzzle dos três rios — resolver abre o Vale Escondido, com 8 espécies raras que só vivem lá (25%, 12% ou 5% por respawn, máx. 4 vivos).`
         }), h("p", {
           className: "text-sm text-[#6b563e]",
           children: "Salas com amigos: no menu ou na pausa, toca em Jogar com amigos, cria uma sala e passa o código de 5 letras pros amigos entrarem (até 6 caçadores). Todo mundo caça no mesmo mapa, com os mesmos animais — mas cada um entra com o progresso individual do próprio aparelho (dinheiro, armas, peles, compêndio, cavalo e missão), e o que ganhar na sala continua salvo no save dele. Quem derruba o bicho fica com a pele ou a cabeça. Quem cria a sala é o anfitrião e precisa ficar com o jogo aberto; se ele sair, a sala fecha e cada um volta pro solo com o progresso salvo. Na sala o mundo não pausa. A conexão é direta entre os aparelhos (não precisa mesma internet) e reconecta sozinha se cair — se não entrar, confere o código e se o anfitrião tá com o jogo aberto."
@@ -22961,11 +23003,11 @@ function Ig() {
               h("text", { x: MT.vale.x * l, y: (MT.vale.y - MT.vale.ry + 150) * l, textAnchor: "middle", fontSize: 25 / Math.sqrt(k), className: "mapa-biome-label", children: "VALE ESCONDIDO" }, "vale-label")
             ] }, "vale"),
             h("g", { style: { pointerEvents: "none" }, children: [
-              h("path", { d: `M${MT.cx * l} ${(MT.cy - 1080) * l} L${(MT.cx + 1020) * l} ${(MT.cy + 860) * l} L${(MT.cx - 1020) * l} ${(MT.cy + 860) * l} Z`, fill: "rgba(122,114,100,0.55)", stroke: "rgba(80,72,58,0.9)", strokeWidth: 2, strokeLinejoin: "round" }, "peak"),
-              h("path", { d: `M${MT.cx * l} ${(MT.cy - 1080) * l} L${(MT.cx + 320) * l} ${(MT.cy - 500) * l} L${(MT.cx - 320) * l} ${(MT.cy - 500) * l} Z`, fill: "rgba(242,234,216,0.9)" }, "snow"),
-              h("line", { x1: 15000 * l, y1: MT.queda.y0 * l, x2: 15000 * l, y2: MT.queda.y1 * l, stroke: "#4f97bd", strokeWidth: Math.max(2.4, 110 * l), strokeLinecap: "round" }, "falls"),
-              biomaMontanha().completo && !ae.cavernaAberta && h("circle", { cx: 15000 * l, cy: 14380 * l, r: 26 * Math.pow(k, -0.3), fill: "none", stroke: "#00b8d4", strokeWidth: 3, className: "mapa-ping" }, "falls-ping"),
-              k >= 0.95 && h("text", { x: MT.cx * l, y: (MT.cy + 1080) * l, textAnchor: "middle", fontSize: 24 / Math.sqrt(k), className: "mapa-camp-label", children: "Montanha da Cachoeira" }, "peak-label")
+              h("path", { d: `M${MT.cx * l} ${(MT.cy - MT.ry) * l} L${(MT.cx + MT.rx * 0.82) * l} ${(MT.cy + MT.ry * 0.82) * l} L${(MT.cx - MT.rx * 0.82) * l} ${(MT.cy + MT.ry * 0.82) * l} Z`, fill: "rgba(122,114,100,0.55)", stroke: "rgba(80,72,58,0.9)", strokeWidth: 2, strokeLinejoin: "round" }, "peak"),
+              h("path", { d: `M${MT.cx * l} ${(MT.cy - MT.ry) * l} L${(MT.cx + 320) * l} ${(MT.cy - 480) * l} L${(MT.cx - 320) * l} ${(MT.cy - 480) * l} Z`, fill: "rgba(242,234,216,0.9)" }, "snow"),
+              h("line", { x1: MT.cx * l, y1: MT.queda.y0 * l, x2: MT.cx * l, y2: MT.queda.y1 * l, stroke: "#4f97bd", strokeWidth: Math.max(2.4, 110 * l), strokeLinecap: "round" }, "falls"),
+              biomaMontanha().completo && !ae.cavernaAberta && h("circle", { cx: MT.cx * l, cy: 4400 * l, r: 26 * Math.pow(k, -0.3), fill: "none", stroke: "#00b8d4", strokeWidth: 3, className: "mapa-ping" }, "falls-ping"),
+              k >= 0.95 && h("text", { x: MT.cx * l, y: (MT.cy + MT.ry + 60) * l, textAnchor: "middle", fontSize: 24 / Math.sqrt(k), className: "mapa-camp-label", children: "Montanha da Cachoeira" }, "peak-label")
             ] }, "montanha"),
             h("g", {
               transform: `translate(${L.x * l} ${L.y * l}) scale(${Math.pow(k, -0.3)})`,
