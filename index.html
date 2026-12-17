@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <meta name="color-scheme" content="only light" />
-    <meta name="theme-color" content="#16281a" />
+    <meta name="theme-color" content="#241a10" />
     <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
          lives outside the space's routes and fails auth. -->
     <link rel="icon" href="data:," />
@@ -31,8 +31,12 @@ html,body,[data-generated-space-root]{overscroll-behavior:none}
    nos outros celulares tava normal. */
 :root{color-scheme:only light}
 html,body,[data-generated-space-root],input,textarea,select,button{color-scheme:only light}
-html,body{background:#16281a}
+html,body{background:#241a10}
 [data-generated-space-root],#cacaSaveBtn,.caca-overlay{forced-color-adjust:none}
+/* Paleta fixa do jogo: nenhum modo escuro forcado do aparelho pode
+   inverter loja/cutscene/mapa (era o "tudo verde" ao abrir loja). */
+[data-generated-space-root] *,[data-generated-space-root] *::before,[data-generated-space-root] *::after{forced-color-adjust:none;color-scheme:only light}
+[data-generated-space-root] canvas{filter:none !important}
 #cacaSaveBtn{
   position:fixed; z-index:35; right:14px;
   top:calc(188px + env(safe-area-inset-top,0px));
@@ -14752,8 +14756,8 @@ var Fe = (e, a) => e.upgrades[a] ?? 0,
       apron: "#f3e7cf",
       hat: "#8a7360",
       awning: "#2e6e6a",
-      wall: "#3d3a2a",
-      glow: "rgba(160,230,210,0.30)",
+      wall: "#4a3421",
+      glow: "rgba(255,214,150,0.30)",
       blip: "blipSoft"
     },
     sell: {
@@ -14778,7 +14782,7 @@ var Fe = (e, a) => e.upgrades[a] ?? 0,
       apron: "#24211d",
       hat: "#1e1a16",
       awning: "#33302b",
-      wall: "#1c2419",
+      wall: "#241c14",
       glow: "rgba(255,190,110,0.16)",
       blip: "blipCland"
     }
@@ -15662,32 +15666,59 @@ function mtAlt(x, y) {
   return altTrilha;
 }
 function mtPermitido(x, y, op) {
-  /* op: {montado, cavAberta, puzzleAberto, dentroAlcova, valeAberto} */
+  /* op: {camada, montado, cavAberta, puzzleAberto, dentroAlcova,
+     valeAberto}. A colisao e POR CAMADA: o mesmo (x,y) pode ser teto
+     de pedra na superficie e parede por dentro do vale/caverna.
+     Quem ta no vale so sai pelo tunel da montanha ou pela passagem
+     larga; quem ta na caverna so sai pela boca da cachoeira ou pelo
+     tunel. Atravessar a parede em qualquer outro ponto e proibido,
+     a pe ou montado, solo ou sala (anfitriao confere o convidado). */
   op = op || {};
-  if (mtNoVale(x, y)) return !!op.valeAberto;
-  if (mtDistLinha(x, y, MT.passagemLarga).d < 150) return !!op.valeAberto;
+  let camada = op.camada || "superficie",
+    noVale = mtNoVale(x, y),
+    naLarga = mtDistLinha(x, y, MT.passagemLarga).d < 150,
+    noTunel = x >= MT.tunel.x0 && x <= MT.tunel.x1 && y >= MT.tunel.y0 && y <= MT.tunel.y1,
+    naPassagem = x >= MT.passagem.x0 && x <= MT.passagem.x1 && y >= MT.passagem.y0 && y <= MT.passagem.y1,
+    naAlcova = mtElipse(x, y, MT.alcova) < 1,
+    naPorta = x >= MT.porta.x0 && x <= MT.porta.x1 && y >= MT.porta.y0 && y <= MT.porta.y1;
+  if (camada === "vale") {
+    if (noVale || naLarga) return !0;
+    if (noTunel) return !op.montado;
+    /* Ponta sul do tunel ja encosta na alcova/porta: so chega aqui
+       vindo pelo tunel, nunca pela parede. */
+    if ((naAlcova || naPorta) && !op.montado) return !!op.puzzleAberto || !!op.dentroAlcova;
+    return !1;
+  }
+  if (camada === "caverna") {
+    if (naPassagem) return !!op.cavAberta && !op.montado;
+    if (noTunel) return !!op.valeAberto && !op.montado;
+    if (noVale) return !!op.valeAberto && !op.montado;
+    if (naAlcova || naPorta) return (!!op.puzzleAberto || !!op.dentroAlcova) && !op.montado;
+    if (mtElipse(x, y, MT.caverna) < 1) {
+      /* Canal fundo na frente da porta enquanto a agua nao baixa;
+         quem ja ta na alcova consegue voltar. */
+      if (!op.puzzleAberto && !op.dentroAlcova && mtDistLinha(x, y, MT.canal).d < 66) return !1;
+      return !op.montado;
+    }
+    return !1;
+  }
+  /* Superficie: teto do vale e passagem larga so com o vale aberto;
+     interior da caverna/alcova/tunel nunca e chao da superficie. */
+  if (noVale || naLarga) return !!op.valeAberto;
   if (!mtDentroMassif(x, y)) return !0;
   if (mtElipse(x, y, MT.lago) < 1) return !0;
   if (op.montado) return !1;
-  /* Plato/trilha vem antes do tunel: o tunel passa por baixo do
-     plato e nao pode virar parede invisivel na superficie. */
+  if (naPassagem) return !!op.cavAberta;
   if (mtNoPlato(x, y)) return !0;
   if (mtTrilha(x, y).na) return !0;
-  if (mtElipse(x, y, MT.alcova) < 1) return !!op.puzzleAberto || !!op.dentroAlcova;
-  if (x >= MT.tunel.x0 && x <= MT.tunel.x1 && y >= MT.tunel.y0 && y <= MT.tunel.y1) return !!op.valeAberto;
-  if (mtElipse(x, y, MT.caverna) < 1) {
-    /* Canal fundo na frente da porta enquanto a agua nao baixa. */
-    if (!op.puzzleAberto && mtDistLinha(x, y, MT.canal).d < 66) return !1;
-    return !!op.cavAberta;
-  }
-  if (x >= MT.passagem.x0 && x <= MT.passagem.x1 && y >= MT.passagem.y0 && y <= MT.passagem.y1) return !!op.cavAberta;
-  if (x >= MT.porta.x0 && x <= MT.porta.x1 && y >= MT.porta.y0 && y <= MT.porta.y1) return !!op.puzzleAberto || !!op.dentroAlcova;
   return !1;
 }
 function mtMover(px, py, nx, ny, op) {
   /* Colisao do paredao com deslize: tenta o passo inteiro, depois
      so X, so Y, senao fica. Save antigo dentro da pedra: projeta
      pra fora do macico, num patamar seguro na base. */
+  op = op || {};
+  if (!op.camada) op = Object.assign({}, op, { camada: mtCamada(px, py) });
   if (mtPermitido(nx, ny, op)) return [nx, ny];
   if (mtPermitido(px, ny, op)) return [px, ny];
   if (mtPermitido(nx, py, op)) return [nx, py];
@@ -15696,7 +15727,12 @@ function mtMover(px, py, nx, ny, op) {
      elipse que prendeu, num patamar seguro, sem teleporte pro meio
      de outro bioma. */
   let candidatos = [];
-  if (mtNoVale(px, py)) {
+  /* Resgate fica na MESMA camada: vale volta pra boca do tunel,
+     caverna volta pra boca da cachoeira — nunca teleporta pra fora
+     atraves da parede. */
+  if (op.camada === "vale") candidatos.push([MT.cx, 2050], [MT.vale.x, MT.vale.y]);
+  if (op.camada === "caverna") candidatos.push([MT.cx, 4300], [MT.caverna.x, MT.caverna.y + 260]);
+  if (mtNoVale(px, py) && op.camada === "superficie") {
     let dx = px - MT.vale.x, dy = py - MT.vale.y,
       k = 1 / Math.max(0.12, Math.sqrt(mtElipse(px, py, MT.vale))) * 1.05;
     candidatos.push([MT.vale.x + dx * k, MT.vale.y + dy * k]);
@@ -15709,14 +15745,23 @@ function mtMover(px, py, nx, ny, op) {
 }
 function mtEmpurraFora(x, y, op) {
   /* Animal/cavalo: nao entra no macico (lago da base pode) nem no
-     vale fechado. Cavalo com vale aberto passa pela passagem larga. */
+     vale fechado, e nao atravessa a parede do vale em nenhum
+     sentido — entrar/sair so pela boca da passagem larga. */
   op = op || {};
-  if (mtNoVale(x, y) && !op.valeAberto) {
+  let projetaVale = k => {
     let dx = x - MT.vale.x, dy = y - MT.vale.y,
-      k = 1 / Math.max(0.12, Math.sqrt(mtElipse(x, y, MT.vale))) * 1.02;
-    return [MT.vale.x + dx * k, MT.vale.y + dy * k];
+      f = k / Math.max(0.12, Math.sqrt(mtElipse(x, y, MT.vale)));
+    return [MT.vale.x + dx * f, MT.vale.y + dy * f];
+  };
+  if (mtNoVale(x, y) && !op.valeAberto) return projetaVale(1.02);
+  if (op.valeAberto && op.ox !== void 0) {
+    let origemVale = mtNoVale(op.ox, op.oy),
+      destinoVale = mtNoVale(x, y),
+      naLarga = mtDistLinha(x, y, MT.passagemLarga).d < 170 || mtDistLinha(op.ox, op.oy, MT.passagemLarga).d < 170;
+    if (!naLarga && origemVale && !destinoVale) return projetaVale(0.98);
+    if (!naLarga && !origemVale && destinoVale) return projetaVale(1.02);
+    if (mtDistLinha(x, y, MT.passagemLarga).d < 170) return [x, y];
   }
-  if (op.valeAberto && mtDistLinha(x, y, MT.passagemLarga).d < 170) return [x, y];
   if (!mtDentroMassif(x, y) || mtElipse(x, y, MT.lago) < 1) return [x, y];
   let dx = x - MT.cx, dy = y - MT.cy,
     k = 1 / Math.max(0.12, Math.sqrt(mtElipse(x, y, MT))) * 1.02;
@@ -17405,7 +17450,7 @@ function Ig() {
         } else s.pvx = 0, s.pvy = 0;
         let [m, j] = nt(s.px + de, s.py + _e, ys),
           mtE = estadoMontanha(),
-          mtOp = { montado: !!H, cavAberta: mtE.cavAnim >= 1, puzzleAberto: mtE.puzzle.aberto, valeAberto: mtE.valeAberto, dentroAlcova: mtElipse(s.px, s.py, MT.alcova) < 1 },
+          mtOp = { camada: s.camada || "superficie", montado: !!H, cavAberta: mtE.cavAnim >= 1, puzzleAberto: mtE.puzzle.aberto, valeAberto: mtE.valeAberto, dentroAlcova: mtElipse(s.px, s.py, MT.alcova) < 1 },
           [mx, my] = mtMover(s.px, s.py, m, j, mtOp);
         if (H && (mx !== m || my !== j) && mtDentroMassif(m, j) && s.mtAvisoCd <= 0) s.mtAvisoCd = 6, P("🐴 A trilha é íngreme demais pro cavalo — desce e sobe a pé. Ele espera aqui embaixo.", "info");
         s.px = mx, s.py = my, mtAtualizaCamada(s), y = Ua(s.px, s.py);
@@ -17674,8 +17719,10 @@ function Ig() {
           if (ce >= N) continue;
           if (ce > 0.01) H /= ce, Q /= ce;else H = -Math.cos(G.angle), Q = -Math.sin(G.angle);
           let de = N - ce,
-            [_e, m] = nt(s.px + H * de, s.py + Q * de, ys);
-          s.px = _e, s.py = m;
+            [_e, m] = nt(s.px + H * de, s.py + Q * de, ys),
+            mtE2 = estadoMontanha();
+          [_e, m] = mtMover(s.px, s.py, _e, m, { camada: s.camada || "superficie", montado: s.mountedId !== null, cavAberta: mtE2.cavAnim >= 1, puzzleAberto: mtE2.puzzle.aberto, valeAberto: mtE2.valeAberto, dentroAlcova: mtElipse(s.px, s.py, MT.alcova) < 1 });
+          s.px = _e, s.py = m, mtAtualizaCamada(s);
           let j = N - Math.hypot(s.px - G.x, s.py - G.y);
           if (j > 0.01) {
             let [re, ne] = nt(G.x - H * j, G.y - Q * j, G.sp.size * 0.8);
@@ -17755,7 +17802,7 @@ function Ig() {
         let _e = Math.min(1, l * (C.fleeT > 0 || C.follow ? 4.5 : 2.6));
         C.vx += (N * de - C.vx) * _e, C.vy += (H * de - C.vy) * _e;
         let [m, j] = nt(C.x + C.vx * l, C.y + C.vy * l, C.breed.size * 0.8);
-        [m, j] = mtEmpurraFora(m, j, { valeAberto: estadoMontanha().valeAberto });
+        [m, j] = mtEmpurraFora(m, j, { valeAberto: estadoMontanha().valeAberto, ox: C.x, oy: C.y });
         if (C.x = m, C.y = j, C.state === "wild" && Ua(C.x, C.y, C.breed.size)) {
           let [re, ne] = Ms(C.x, C.y, C.breed.size + 10);
           C.x = re, C.y = ne;
@@ -18028,9 +18075,12 @@ function Ig() {
           el(MT.cx, 3820, 1120, 980, "#100d0a");
           l.fillStyle = "#17120e", l.fillRect(MT.passagem.x0 - 34, MT.passagem.y0, MT.passagem.x1 - MT.passagem.x0 + 68, MT.passagem.y1 - MT.passagem.y0);
           l.fillStyle = "#2b2118", l.fillRect(MT.passagem.x0, MT.passagem.y0, MT.passagem.x1 - MT.passagem.x0, MT.passagem.y1 - MT.passagem.y0);
+          /* Agua dividida vista por tras: cortinas SO nas laterais da
+             boca, meio livre — nada de parede de agua cobrindo a
+             entrada (nem, por tabela, os cristais la dentro). */
           let cortina = l.createLinearGradient(0, 4360, 0, MT.passagem.y1);
           cortina.addColorStop(0, "rgba(70,150,190,0)"), cortina.addColorStop(1, "rgba(70,150,190,0.92)");
-          l.fillStyle = cortina, l.fillRect(MT.passagem.x0, 4360, MT.passagem.x1 - MT.passagem.x0, MT.passagem.y1 - 4360);
+          l.fillStyle = cortina, l.fillRect(MT.passagem.x0, 4360, 36, MT.passagem.y1 - 4360), l.fillRect(MT.passagem.x1 - 36, 4360, 36, MT.passagem.y1 - 4360);
           let pz = e.puzzle;
           el(MT.caverna.x, MT.caverna.y, MT.caverna.rx, MT.caverna.ry, "#241e18");
           el(MT.alcova.x, MT.alcova.y, MT.alcova.rx, MT.alcova.ry, "#1c1611");
@@ -18050,15 +18100,17 @@ function Ig() {
           /* rio subterraneo + canal da porta */
           linha(MT.rioCaverna, 40 + pz.agua * 62, "#2e6e96");
           l.save(), l.setLineDash([22, 26]), l.lineDashOffset = -t * 110, linha(MT.rioCaverna, 16, "rgba(190,230,245,0.8)"), l.restore();
-          linha(MT.canal, 26 + pz.agua * 96, "#2e6e96");
-          if (pz.agua < 0.55) for (let i = 0; i < 5; i++) el(MT.cx - 280 + i * 140, 3910 + Math.sin(i * 2.1) * 16, 44, 24, "#8d8574");
+          linha(MT.canal, 20 + pz.agua * 34, "#2e6e96");
+          if (pz.agua < 0.55) for (let i = 0; i < 5; i++) el(MT.cx - 280 + i * 140, 4010 + Math.sin(i * 2.1) * 14, 44, 24, "#8d8574");
           /* cristais */
           for (let c of MT.cristais) {
             let aceso = pz.etapa > 0 || pz.cristais.includes(c.id),
-              pulso = aceso ? 1 + Math.sin(t * 5 + c.x) * 0.08 : 1;
-            if (aceso) { let gr = l.createRadialGradient(c.x, c.y, 4, c.x, c.y, 95); gr.addColorStop(0, c.cor + "cc"), gr.addColorStop(1, c.cor + "00"); el(c.x, c.y, 95, 95, gr); }
-            l.fillStyle = aceso ? c.cor : "#5a6a72", l.beginPath(), l.moveTo(c.x, c.y - 46 * pulso), l.lineTo(c.x + 22, c.y + 18), l.lineTo(c.x - 22, c.y + 18), l.closePath(), l.fill();
-            l.fillStyle = "rgba(255,255,255,0.65)", l.beginPath(), l.moveTo(c.x, c.y - 46 * pulso), l.lineTo(c.x + 9, c.y + 6), l.lineTo(c.x - 4, c.y + 6), l.closePath(), l.fill();
+              pulso = 1 + Math.sin(t * 5 + c.x) * (aceso ? 0.08 : 0.04);
+            let gr = l.createRadialGradient(c.x, c.y, 4, c.x, c.y, aceso ? 110 : 78);
+            gr.addColorStop(0, c.cor + (aceso ? "cc" : "66")), gr.addColorStop(1, c.cor + "00"), el(c.x, c.y, aceso ? 110 : 78, aceso ? 110 : 78, gr);
+            l.fillStyle = aceso ? c.cor : "#8fa8b5", l.strokeStyle = "rgba(10,16,20,0.85)", l.lineWidth = 4, l.beginPath(), l.moveTo(c.x, c.y - 60 * pulso), l.lineTo(c.x + 30, c.y + 24), l.lineTo(c.x - 30, c.y + 24), l.closePath(), l.fill(), l.stroke();
+            l.fillStyle = "rgba(255,255,255,0.75)", l.beginPath(), l.moveTo(c.x, c.y - 60 * pulso), l.lineTo(c.x + 12, c.y + 8), l.lineTo(c.x - 5, c.y + 8), l.closePath(), l.fill();
+            l.fillStyle = "rgba(8,12,14,0.55)", l.beginPath(), l.ellipse(c.x, c.y + 30, 34, 9, 0, 0, Math.PI * 2), l.fill();
           }
           /* comportas */
           for (let c of MT.comportas) {
@@ -18250,13 +18302,17 @@ function Ig() {
         }
       }
       /* espuma, spray e nevoa na base + lago */
+      /* Espuma e spray acompanham as cortinas: com a agua dividida
+         eles ficam nas laterais e a boca da caverna fica limpa. */
       for (let i = 0; i < 9; i++) {
-        let x = MT.cx - 110 + i * 28 + Math.sin(t * 3 + i * 2) * 12,
+        let lado = i % 2 ? 1 : -1,
+          x = MT.cx + lado * abertura * 0.92 + (i - 4) * 28 * (1 - e.cavAnim * 0.72) + Math.sin(t * 3 + i * 2) * 10,
           y = 4490 + Math.cos(t * 2.4 + i) * 16;
         el(x, y, 42 + i % 3 * 14, 15, "rgba(255,255,255,0.75)");
       }
       for (let i = 0; i < 7; i++) {
-        let x = MT.cx - 80 + i * 27, y = 4420 - ((t * 90 + i * 61) % 190);
+        let lado = i % 2 ? 1 : -1,
+          x = MT.cx + lado * abertura * 0.95 + (i - 3) * 27 * (1 - e.cavAnim * 0.8), y = 4420 - ((t * 90 + i * 61) % 190);
         el(x, y, 30 + i % 3 * 12, 20, "rgba(225,242,248,0.28)");
       }
       l.strokeStyle = "rgba(255,255,255,0.4)", l.lineWidth = 4;
@@ -18284,6 +18340,8 @@ function Ig() {
       /* Subterraneo: fundo de pedra e nada da superficie entra no
          desenho. Na superficie, caverna/vale ficam cobertos e so
          as entradas aparecem (desenhaMontanha cuida disso). */
+      l.globalAlpha = 1, l.shadowBlur = 0, l.setLineDash([]);
+      try { l.filter = "none"; } catch (e) {}
       l.fillStyle = subterraneo ? "#090706" : "#41663a", l.fillRect(0, 0, s, f), l.save(), l.translate(s / 2 - _, f / 2 - z);
       if (!subterraneo) {
       l.fillStyle = "#2c4a2e", l.fillRect(-600, -600, ye + 1200, 600), l.fillRect(-600, ye, ye + 1200, 600), l.fillRect(-600, 0, 600, ye), l.fillRect(ye, 0, 600, ye);
@@ -18544,12 +18602,12 @@ function Ig() {
            e do vale a visao termina na rocha, sem clima de superficie. */
         let tetoSombra = l.createRadialGradient(s / 2, f / 2, Math.min(s, f) * 0.34, s / 2, f / 2, Math.max(s, f) * 0.74);
         tetoSombra.addColorStop(0, "rgba(6,5,4,0)"), tetoSombra.addColorStop(0.72, "rgba(6,5,4,0.18)"), tetoSombra.addColorStop(1, "rgba(6,5,4,0.62)");
-        l.fillStyle = tetoSombra, l.fillRect(q, te, s, f);
+        l.fillStyle = tetoSombra, l.fillRect(0, 0, s, f);
       }
       if (u.cutsceneT) {
-        l.fillStyle = "rgba(8,10,8,0.88)", l.fillRect(q, te, s, f * 0.085), l.fillRect(q, te + f * 0.915, s, f * 0.085);
+        l.fillStyle = "rgba(8,10,8,0.88)", l.fillRect(0, 0, s, f * 0.085), l.fillRect(0, f * 0.915, s, f * 0.085);
         l.fillStyle = "#f3e7cf", l.font = `bold ${Math.max(17, s * 0.021)}px Georgia, serif`, l.textAlign = "center";
-        l.fillText(u.cutsceneT < 1.1 ? "A água tá tremendo…" : u.cutsceneT < 3.4 ? "A cachoeira se divide no meio!" : "Uma passagem seca atrás da queda…", q + s / 2, te + f * 0.962);
+        l.fillText(u.cutsceneT < 1.1 ? "A água tá tremendo…" : u.cutsceneT < 3.4 ? "A cachoeira se divide no meio!" : "Uma passagem seca atrás da queda…", s / 2, f * 0.962);
       }
       let de = u.hp > 0 && u.hp < Ja(u.save) * 0.3 && Ta.current === "playing",
         _e = Math.max(u.damageFlash * 0.4, de ? 0.16 + Math.sin(u.time * 5) * 0.07 : 0);
@@ -18752,8 +18810,10 @@ function Ig() {
       if (s) {
         s.state = "tamed", s.follow = !1, s.homeX = s.x, s.homeY = s.y, l.mountedId = null;
         let u = l.facing + Math.PI / 2,
-          [b, y] = nt(l.px + Math.cos(u) * 52, l.py + Math.sin(u) * 52, ys);
-        l.px = b, l.py = y, Re(s.x, s.y - 48, `${s.name} fica aqui te esperando`, "#f3e7cf", 15), I("neigh"), l.dirty = !0, ge(), we(_ => _ + 1);
+          [b, y] = nt(l.px + Math.cos(u) * 52, l.py + Math.sin(u) * 52, ys),
+          mtE4 = estadoMontanha();
+        [b, y] = mtMover(l.px, l.py, b, y, { camada: l.camada || "superficie", cavAberta: mtE4.cavAnim >= 1, puzzleAberto: mtE4.puzzle.aberto, valeAberto: mtE4.valeAberto, dentroAlcova: mtElipse(l.px, l.py, MT.alcova) < 1 });
+        l.px = b, l.py = y, mtAtualizaCamada(l), Re(s.x, s.y - 48, `${s.name} fica aqui te esperando`, "#f3e7cf", 15), I("neigh"), l.dirty = !0, ge(), we(_ => _ + 1);
         return;
       }
       let f = l.horses.find(u => u.id === l.horseNearId);
@@ -18843,7 +18903,7 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 12,
+  let mpVersao = 13,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
@@ -18957,6 +19017,16 @@ function Ig() {
         if (sp > 750) ivx *= 750 / sp, ivy *= 750 / sp;
         p.vx = (p.vx || 0) * 0.35 + ivx * 0.65, p.vy = (p.vy || 0) * 0.35 + ivy * 0.65;
       }
+      /* Anfitriao confere o passo: convidado (mesmo em versao antiga)
+         nao atravessa parede do vale/caverna na tela de ninguem.
+         Teleporte/respawn (salto grande) passa direto. */
+      if (p.tx !== void 0 && Math.hypot(novoTx - p.tx, novoTy - p.ty) < 500) {
+        let mtE5 = estadoMontanha(),
+          camadaAnt = p.camada || "superficie";
+        [novoTx, novoTy] = mtMover(p.tx, p.ty, novoTx, novoTy, { camada: camadaAnt, montado: !!st.mounted, cavAberta: mtE5.cavAnim >= 1, puzzleAberto: mtE5.puzzle.aberto, valeAberto: mtE5.valeAberto, dentroAlcova: mtElipse(p.tx, p.ty, MT.alcova) < 1 });
+        p.camada = mtCamadaSeguinte(camadaAnt, novoTx, novoTy);
+        p._mtConferida = !0;
+      } else p._mtConferida = !1;
       p.tx = novoTx, p.ty = novoTy, p.txAt = agora;
       if (p.x === void 0) p.x = p.tx, p.y = p.ty;
       p.aimRaw = num(st.aim, p.aimRaw ?? p.aim ?? 0), p.facingRaw = num(st.facing, p.facingRaw ?? p.facing ?? 0);
@@ -18966,7 +19036,10 @@ function Ig() {
       p.ts = senderTs;
       mpPushSnap(p, senderTs, agora, novoTx, novoTy, p.vx || 0, p.vy || 0, p.aimRaw, p.facingRaw);
       p.crouch = !!st.crouch, p.mounted = !!st.mounted, p.dead = !!st.dead;
-      p.camada = st.camada === "caverna" || st.camada === "vale" ? st.camada : "superficie";
+      /* Passo conferido: vale a camada derivada dele, nao a declarada
+         no pacote — parede nao vira porta por declaracao. Salto
+         grande (respawn/teleporte) aceita a camada declarada. */
+      if (!p._mtConferida) p.camada = st.camada === "caverna" || st.camada === "vale" ? st.camada : "superficie";
       p.hpFrac = Math.max(0, Math.min(1, num(st.hpFrac, 1))), p.weapon = typeof st.weapon === "string" ? st.weapon : "rifle22";
       p.sprint = !!st.sprint, p.bush = !!st.bush, p.dailyDone = st.dailyDone === !0;
       if (st.horse && typeof st.horse === "object" && at.some(bb => bb.id === st.horse.breed)) {
@@ -19489,14 +19562,16 @@ function Ig() {
       }
       if (s.animals.some(a => a.state === "dead" && a.deathT <= 0)) s.animals = s.animals.filter(a => a.state !== "dead" || a.deathT > 0);
       if (playing && gn.current === null && !Ua(s.px, s.py)) for (let a of s.animals) {
-        if (a.state === "dead" || a.sp.damage <= 0) continue;
+        if (a.state === "dead" || a.sp.damage <= 0 || mtCamadaAnimal(a) !== mtAtualizaCamada(s)) continue;
         let N = a.sp.size + ys + 14,
           dx = s.px - a.x,
           dy = s.py - a.y,
           d = Math.hypot(dx, dy);
         if (d >= N || d < 0.01) continue;
-        let [nx, ny] = nt(s.px + dx / d * (N - d), s.py + dy / d * (N - d), ys);
-        s.px = nx, s.py = ny;
+        let [nx, ny] = nt(s.px + dx / d * (N - d), s.py + dy / d * (N - d), ys),
+          mtE3 = estadoMontanha();
+        [nx, ny] = mtMover(s.px, s.py, nx, ny, { camada: s.camada || "superficie", montado: s.mountedId !== null, cavAberta: mtE3.cavAnim >= 1, puzzleAberto: mtE3.puzzle.aberto, valeAberto: mtE3.valeAberto, dentroAlcova: mtElipse(s.px, s.py, MT.alcova) < 1 });
+        s.px = nx, s.py = ny, mtAtualizaCamada(s);
       }
     },
     mpKillCredit = msg => {
@@ -19808,6 +19883,7 @@ function Ig() {
         let antes = m.cavAnim || 0;
         m.cavAnim = Math.max(0, Math.min(1, msg.cav));
         if (antes <= 0.01 && m.cavAnim > 0.01 && m.cavAnim < 1 && !X.current.cutsceneT) X.current.cutsceneT = 1.1 + m.cavAnim * 2.3, I("cachoeira");
+        if (m.cavAnim >= 1 && X.current.cutsceneT) X.current.cutsceneT = 0;
       }
       if (msg.pz && typeof msg.pz === "object") m.puzzle = msg.pz;
       if (typeof msg.vale === "boolean") m.valeAberto = msg.vale;
@@ -21606,7 +21682,23 @@ function Ig() {
         x: l.clientX - u.left,
         y: l.clientY - u.top
       }, s === "down") {
-        if (Ot(), Ta.current === "playing" && gn.current === null) f.mouseAim = !0, f.mouseDown = !0;
+        Ot();
+        /* Toque direto no cristal/comporta/altar da caverna: interage
+           sem disparar tiro por cima do puzzle. */
+        if (Ta.current === "playing" && gn.current === null && !f.cutsceneT && mtAtualizaCamada(f) === "caverna") {
+          let zoomT = bf.current.zoom || 1,
+            wx = f.camX + (Hs.current.x - u.width / 2) / zoomT,
+            wy = f.camY + (Hs.current.y - u.height / 2) / zoomT,
+            alvoT = null, bdT = 105;
+          for (let c of MT.cristais) { let d = Math.hypot(wx - c.x, wy - c.y); if (d < bdT) bdT = d, alvoT = { act: "cristal", id: c.id, x: c.x, y: c.y }; }
+          for (let c of MT.comportas) { let d = Math.hypot(wx - c.x, wy - c.y); if (d < bdT) bdT = d, alvoT = { act: "comporta", id: c.id, x: c.x, y: c.y }; }
+          if (Math.hypot(wx - MT.altar.x, wy - MT.altar.y) < bdT) alvoT = { act: "altar", id: "altar", x: MT.altar.x, y: MT.altar.y };
+          if (alvoT && Math.hypot(f.px - alvoT.x, f.py - alvoT.y) < 260) {
+            interagirMontanha(alvoT.act, alvoT.id);
+            return;
+          }
+        }
+        if (Ta.current === "playing" && gn.current === null) f.mouseAim = !0, f.mouseDown = !0;
       } else if (s === "move") {
         if (l.pointerType === "mouse") f.mouseAim = !0;
       } else if (f.mouseDown = !1, l.pointerType !== "mouse") f.mouseAim = !1;
@@ -21624,11 +21716,13 @@ function Ig() {
     db = l => l === "prey" ? "Presa" : l === "aggressive" ? "Agressivo" : "Defensivo",
     fb = l => l === "prey" ? "bg-[#dcebc8] text-[#3d5c26]" : l === "aggressive" ? "bg-[#f6d2c9] text-[#8c2b1d]" : "bg-[#f6e3bd] text-[#7a5410]",
     Jl = (l, s, f) => h("div", {
-      className: "absolute inset-0 z-30 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4",
+      className: "absolute inset-0 z-30 flex items-end justify-center p-0 sm:items-center sm:p-4",
       role: "dialog",
       "aria-label": l,
+      style: { background: "rgba(24,16,8,0.72)", colorScheme: "only light", filter: "none" },
       children: A("div", {
-        className: "flex max-h-[94%] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-[#f3e7cf] text-[#2e2118] shadow-2xl sm:rounded-3xl",
+        className: "flex max-h-[94%] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl shadow-2xl sm:rounded-3xl",
+        style: { background: "#f3e7cf", color: "#2e2118", colorScheme: "only light", filter: "none" },
         children: [A("div", {
           className: "flex items-start justify-between gap-3 bg-[#3d2a18] px-4 py-3 text-[#f3e7cf] sm:px-5",
           children: [A("div", {
@@ -23294,7 +23388,9 @@ function Ig() {
         role: "dialog",
         "aria-label": `Conversa com ${l.name}, ${l.role}`,
         style: {
-          background: cland ? `radial-gradient(ellipse 90% 55% at 50% 38%, ${l.glow}, transparent 70%), linear-gradient(180deg, #101a12 0%, #1c2b1e 52%, #2c2417 78%, #241a10 100%)` : `radial-gradient(ellipse 90% 55% at 50% 38%, ${l.glow}, transparent 70%), repeating-linear-gradient(0deg, ${l.wall} 0 46px, rgba(0,0,0,0.22) 46px 49px), ${l.wall}`
+          colorScheme: "only light",
+          filter: "none",
+          background: cland ? `radial-gradient(ellipse 90% 55% at 50% 38%, ${l.glow}, transparent 70%), linear-gradient(180deg, #14100c 0%, #241a10 52%, #2c2417 78%, #1c140d 100%)` : `radial-gradient(ellipse 90% 55% at 50% 38%, ${l.glow}, transparent 70%), repeating-linear-gradient(0deg, ${l.wall} 0 46px, rgba(0,0,0,0.22) 46px 49px), ${l.wall}`
         },
         children: [h("div", {
           className: cland ? "h-12 shrink-0 sm:h-16" : "h-12 shrink-0 shadow-lg sm:h-16",
@@ -23646,7 +23742,7 @@ function Ig() {
     Pn = i === "playing";
   return h(Do, {
     maxWidth: "none",
-    className: "select-none bg-[#16281a] text-[#f3e7cf]",
+    className: "select-none bg-[#241a10] text-[#f3e7cf]",
     children: h(Do.Fill, {
       className: "relative overflow-hidden",
       children: A("div", {
