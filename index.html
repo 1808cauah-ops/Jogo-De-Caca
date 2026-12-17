@@ -14702,7 +14702,7 @@ function Yv(e) {
     y: Math.max(60, Math.min(ye - 60, n(o.y, L.y / (ye / (typeof t.world === "number" && t.world > 0 ? t.world : 5600))) * (ye / (typeof t.world === "number" && t.world > 0 ? t.world : 5600))))
   }));
   for (let o of a.horses) if (!a.tamedBreeds.includes(o.breed)) a.tamedBreeds.push(o.breed);
-  if (t.pos && typeof t.pos === "object") { let sc = ye / (typeof t.world === "number" && t.world > 0 ? t.world : 5600); a.pos = { x: Math.max(60, Math.min(ye - 60, n(t.pos.x, L.x / sc) * sc)), y: Math.max(60, Math.min(ye - 60, n(t.pos.y, L.y / sc) * sc)), hp: n(t.pos.hp, 0), stamina: n(t.pos.stamina, 0), playing: t.pos.playing === !0, at: n(t.pos.at, 0) }; }
+  if (t.pos && typeof t.pos === "object") { let sc = ye / (typeof t.world === "number" && t.world > 0 ? t.world : 5600); a.pos = { x: Math.max(60, Math.min(ye - 60, n(t.pos.x, L.x / sc) * sc)), y: Math.max(60, Math.min(ye - 60, n(t.pos.y, L.y / sc) * sc)), hp: n(t.pos.hp, 0), stamina: n(t.pos.stamina, 0), camada: t.pos.camada === "caverna" || t.pos.camada === "vale" || t.pos.camada === "superficie" ? t.pos.camada : null, playing: t.pos.playing === !0, at: n(t.pos.at, 0) }; }
   if (t.daily && typeof t.daily === "object" && /^\d{4}-\d{2}-\d{2}$/.test(t.daily.date || "") && Je.some(o => o.id === t.daily.target && o.rarity === "Lendário") && ["available", "accepted", "hasHead", "done", "skinned"].includes(t.daily.state)) a.daily = {
     date: t.daily.date,
     target: t.daily.target,
@@ -15596,17 +15596,70 @@ function mtAreaLivre(x, y) {
      caminho de ninguem. */
   return mtTrilha(x, y).d < 175 || mtNoPlato(x, y) || mtNoVale(x, y) || mtNaCaverna(x, y) || mtElipse(x, y, MT.lago) < 1.1 || mtDistLinha(x, y, MT.passagemLarga).d < 200;
 }
-function mtAlt(x, y) {
-  /* Altura derivada da posicao: igual em toda tela, sem viajar na
-     rede. Plato = 1, trilha sobe com o progresso, resto = 0. */
-  if (mtNoPlato(x, y)) return 1;
-  let t = mtTrilha(x, y);
-  if (t.na) return 0.06 + t.prog * 0.9;
-  if (mtNaCaverna(x, y)) return 0.12;
-  return 0;
-}
 function mtNoVale(x, y) {
   return mtElipse(x, y, MT.vale) < 1;
+}
+function mtNoTunel(x, y) {
+  return x >= MT.tunel.x0 && x <= MT.tunel.x1 && y >= MT.tunel.y0 && y <= MT.tunel.y1;
+}
+function mtCamada(x, y) {
+  /* Camada inferida so da posicao (spawn/save/teleporte). O tunel
+     passa POR BAIXO do plato, entao plato/trilha vencem na
+     inferencia; quem esta no tunel de verdade carrega a camada no
+     estado (mtCamadaSeguinte), nao so nas coordenadas. */
+  if (mtNoVale(x, y) || mtDistLinha(x, y, MT.passagemLarga).d < 150 && mtElipse(x, y, MT.vale) < 1.12) return "vale";
+  if (mtNoPlato(x, y) || mtTrilha(x, y).na) return "superficie";
+  if (mtNaCaverna(x, y) || mtNoTunel(x, y) || x >= MT.passagem.x0 && x <= MT.passagem.x1 && y >= MT.passagem.y0 && y <= 4380) return "caverna";
+  return "superficie";
+}
+function mtCamadaSeguinte(atual, x, y) {
+  /* Transicao com memoria: a troca acontece ja dentro da boca da
+     passagem/tunel. Dentro da caverna/vale, continua subterraneo
+     mesmo onde as coordenadas passam por baixo do plato; fora, so
+     entra pela boca da cachoeira, pelo tunel ou pela passagem. */
+  if (atual === "caverna") {
+    if (mtNoVale(x, y) || mtNoTunel(x, y) && y <= 2180 || mtDistLinha(x, y, MT.passagemLarga).d < 150 && mtElipse(x, y, MT.vale) < 1.12) return "vale";
+    if (x >= MT.passagem.x0 && x <= MT.passagem.x1 && y > 4380) return "superficie";
+    return "caverna";
+  }
+  if (atual === "vale") {
+    if (mtNoTunel(x, y) && y > 2180) return "caverna";
+    if (mtNoTunel(x, y)) return "vale";
+    if (!mtNoVale(x, y) && !(mtDistLinha(x, y, MT.passagemLarga).d < 150 && mtElipse(x, y, MT.vale) < 1.12)) return "superficie";
+    return "vale";
+  }
+  /* Sobre o teto de pedra do vale continua na superficie: so desce
+     pra camada do vale entrando pela passagem larga do leste. */
+  if (mtDistLinha(x, y, MT.passagemLarga).d < 150 && mtElipse(x, y, MT.vale) < 1.02) return "vale";
+  if (x >= MT.passagem.x0 && x <= MT.passagem.x1 && y >= MT.passagem.y0 && y <= 4380) return "caverna";
+  return "superficie";
+}
+function mtAtualizaCamada(st) {
+  return st.camada = mtCamadaSeguinte(st.camada, st.px, st.py);
+}
+function mtCamadaAnimal(a) {
+  return a.vale || a.sp && a.sp.biome === "vale" || mtNoVale(a.x, a.y) ? "vale" : "superficie";
+}
+function mtMesmaCamada(x1, y1, x2, y2) {
+  return mtCamada(x1, y1) === mtCamada(x2, y2);
+}
+function mtAlt(x, y) {
+  /* Altura derivada da posicao: igual em toda tela, sem viajar na
+     rede. Ela so muda um pouco a escala do boneco; o corpo continua
+     desenhado no ponto exato do chao (px,py), sem deslocar pra cima.
+     A transicao e suave nas bordas da trilha e do plato pra nao
+     pular de tamanho ao entrar/sair do degrau. */
+  if (mtCamada(x, y) !== "superficie") return 0;
+  let t = mtTrilha(x, y),
+    borda = Math.max(0, Math.min(1, (125 - t.d) / 45)),
+    suave = borda * borda * (3 - 2 * borda),
+    altTrilha = t.na ? (0.06 + t.prog * 0.9) * suave : 0,
+    v = mtElipse(x, y, MT.plato);
+  if (v < 1) {
+    let k = Math.max(0, Math.min(1, (1 - Math.sqrt(v)) / 0.18));
+    return Math.max(altTrilha, 0.96 + 0.04 * k * k * (3 - 2 * k));
+  }
+  return altTrilha;
 }
 function mtPermitido(x, y, op) {
   /* op: {montado, cavAberta, puzzleAberto, dentroAlcova, valeAberto} */
@@ -16090,6 +16143,7 @@ function Ig() {
       pedraAnim: 0,
       puzzle: mtPuzzleNovo(),
       alt: 0,
+      camada: "superficie",
       mtAvisoCd: 0,
       escorregaT: 0,
       cavernaVista: !1, cutsceneT: 0,
@@ -16118,9 +16172,9 @@ function Ig() {
     }, []),
     ge = le(() => {
       let l = X.current,
-        posNova = { x: Math.round(l.px), y: Math.round(l.py), hp: Math.round(l.hp), stamina: Math.round(l.stamina), playing: Ta.current === "playing", at: Date.now() },
+        posNova = { x: Math.round(l.px), y: Math.round(l.py), hp: Math.round(l.hp), stamina: Math.round(l.stamina), camada: mtAtualizaCamada(l), playing: Ta.current === "playing", at: Date.now() },
         posVelha = l.save.pos;
-      if (!l.dirty && posVelha && Math.abs(posVelha.x - posNova.x) < 24 && Math.abs(posVelha.y - posNova.y) < 24 && posVelha.hp === posNova.hp && posVelha.playing === posNova.playing && Date.now() - (posVelha.at || 0) < 30000) return;
+      if (!l.dirty && posVelha && Math.abs(posVelha.x - posNova.x) < 24 && Math.abs(posVelha.y - posNova.y) < 24 && posVelha.hp === posNova.hp && posVelha.camada === posNova.camada && posVelha.playing === posNova.playing && Date.now() - (posVelha.at || 0) < 30000) return;
       l.dirty = !1, l.save.pos = posNova, l.save.horses = l.horses.filter(s => s.state !== "wild").slice(0, 1).map(s => ({
         breed: s.breed.id,
         name: s.name,
@@ -16753,6 +16807,7 @@ function Ig() {
       puzzleBroadcast();
     }, [biomaMontanha, puzzleBroadcast, ge, I, P]),
     interactProximo = le((x, y) => {
+      if (mtCamadaSeguinte(X.current.camada, x, y) !== "caverna") return null;
       let melhor = null, bd = 160;
       for (let c of MT.cristais) {
         let d = Math.hypot(x - c.x, y - c.y);
@@ -17173,7 +17228,7 @@ function Ig() {
       l.meleeCd = 0.45, l.meleeSwing = 0.22, I("swing");
       let s = l.shotSeq++;
       for (let f of l.animals) {
-        if (f.state === "dead") continue;
+        if (f.state === "dead" || mtCamadaAnimal(f) !== mtAtualizaCamada(l)) continue;
         if (Math.hypot(f.x - l.px, f.y - l.py) > 86 + f.sp.size) continue;
         let b = Math.atan2(f.y - l.py, f.x - l.px),
           y = Math.abs(b - l.aimAngle);
@@ -17218,6 +17273,7 @@ function Ig() {
           life: s.range / s.bulletSpeed,
           damage: s.damage,
           arrow: !!s.arrow,
+          camada: mtAtualizaCamada(l),
           shotId: b,
           claimId: b + "#" + z,
           weapon: s.id
@@ -17227,17 +17283,17 @@ function Ig() {
       l.shake = Math.min(10, l.shake + (s.id === "espingarda" ? 5 : s.id === "precisao" ? 6 : 1.6)), I(s.arrow ? "bow" : s.id === "espingarda" ? "shotgun" : s.id === "pistola" ? "pistol" : "shot");
       if (mpIsGuest()) {
         let m = mpEnsure();
-        if (m.conn && m.conn.open) try { m.conn.send({ t: "shot", weapon: s.id, x: Math.round(l.px), y: Math.round(l.py), aim: l.aimAngle }); } catch (e) {}
+        if (m.conn && m.conn.open) try { m.conn.send({ t: "shot", weapon: s.id, x: Math.round(l.px), y: Math.round(l.py), aim: l.aimAngle, camada: mtAtualizaCamada(l) }); } catch (e) {}
       } else {
-        if (mpIsHost()) mpBroadcast({ t: "shotFx", from: "host", x: Math.round(l.px), y: Math.round(l.py), aim: l.aimAngle, weapon: s.id });
+        if (mpIsHost()) mpBroadcast({ t: "shotFx", from: "host", x: Math.round(l.px), y: Math.round(l.py), aim: l.aimAngle, camada: mtAtualizaCamada(l), weapon: s.id });
         for (let z of l.animals) {
-        if (z.state === "dead" || z.state === "chase" && !z.herd) continue;
+        if (z.state === "dead" || mtCamadaAnimal(z) !== mtAtualizaCamada(l) || z.state === "chase" && !z.herd) continue;
         let q = Math.hypot(z.x - l.px, z.y - l.py);
         if (q >= s.noise) continue;
         if (z.alert = Math.max(z.alert, 2.8), z.hp < z.sp.hp && q < 220 && (!z.herd || herdMayCharge(z, l.px, l.py))) z.state = "chase", herdAlert(z, !0);else if (!z.herd && ca[z.sp.rarity] >= 3 && z.sp.behavior !== "prey" && q < 150) z.state = "chase";else z.state = "flee", herdAlert(z, !0);
       }
       for (let z of l.horses) {
-        if (z.state !== "wild") continue;
+        if (z.state !== "wild" || mtCamada(z.x, z.y) !== mtAtualizaCamada(l)) continue;
         if (Math.hypot(z.x - l.px, z.y - l.py) < s.noise + 160) z.fleeT = Math.max(z.fleeT, 2.6);
       }
       }
@@ -17352,7 +17408,7 @@ function Ig() {
           mtOp = { montado: !!H, cavAberta: mtE.cavAnim >= 1, puzzleAberto: mtE.puzzle.aberto, valeAberto: mtE.valeAberto, dentroAlcova: mtElipse(s.px, s.py, MT.alcova) < 1 },
           [mx, my] = mtMover(s.px, s.py, m, j, mtOp);
         if (H && (mx !== m || my !== j) && mtDentroMassif(m, j) && s.mtAvisoCd <= 0) s.mtAvisoCd = 6, P("🐴 A trilha é íngreme demais pro cavalo — desce e sobe a pé. Ele espera aqui embaixo.", "info");
-        s.px = mx, s.py = my, y = Ua(s.px, s.py);
+        s.px = mx, s.py = my, mtAtualizaCamada(s), y = Ua(s.px, s.py);
         if (!H && G && mtT.na) {
           let subiu = mtAlt(s.px, s.py) - mtAltAntes;
           if (subiu > 0) s.stamina = Math.max(0, s.stamina - (z ? 15 : 9) * l), s.stamDelay = Math.max(s.stamDelay, 0.5);
@@ -17381,6 +17437,7 @@ function Ig() {
         let ne = null,
           W = 185;
         if (!K) for (let ve of s.horses) {
+          if (mtCamada(ve.x, ve.y) !== mtAtualizaCamada(s)) continue;
           let lt = Math.hypot(ve.x - s.px, ve.y - s.py);
           if (lt < W) W = lt, ne = ve;
         }
@@ -17389,7 +17446,7 @@ function Ig() {
           be = null,
           Oe = 1 / 0;
         for (let ve of s.animals) {
-          if (ve.state === "dead" || y) continue;
+          if (ve.state === "dead" || y || mtCamadaAnimal(ve) !== mtAtualizaCamada(s)) continue;
           let lt = Math.hypot(ve.x - s.px, ve.y - s.py);
           if (lt > Z.range + 70) continue;
           let Qs = Math.atan2(ve.y - s.py, ve.x - s.px),
@@ -17423,7 +17480,7 @@ function Ig() {
             G = v.length > 0 && po.has(v[0].sp.id) && v.every(N => N.sp.id === v[0].sp.id);
           for (let N of v.slice(G ? 3 : kv + mpGuestCount())) N.state = "wander", N.timer = 0, N.alert = Math.max(N.alert, 2);
           for (let N of s.animals) {
-            if (N.state === "dead" || ca[N.sp.rarity] < 4) continue;
+            if (N.state === "dead" || ca[N.sp.rarity] < 4 || mtCamadaAnimal(N) !== mtAtualizaCamada(s)) continue;
             let H = Math.hypot(N.x - s.px, N.y - s.py);
             if (H < 1050 && !N.announced) N.announced = !0, P(N.sp.rarity === "Mítico" ? "Um ponto ciano pulsa no minimapa… um animal MÍTICO tá por perto!" : `Ponto dourado no minimapa: um ${N.sp.name.toLowerCase()} lendário entrou na área!`, "info"), I("growl");else if (H > 1500) N.announced = !1;
           }
@@ -17478,8 +17535,9 @@ function Ig() {
             if ((s.frameN + (v.seed | 0)) % 3 !== 0) continue;
             adt = l * 3;
           }
-          let tp = mpThreat(v, _, z),
-            G = tp.x - v.x,
+          let tp = mpThreat(v, _, z);
+          if (tp.none && (v.state === "chase" || v.state === "flee")) v.state = "wander", v.timer = 0, v.alert = 0;
+          let G = tp.x - v.x,
             N = tp.y - v.y,
             H = Math.hypot(G, N),
             Q = v.sp,
@@ -17544,7 +17602,7 @@ function Ig() {
             if (v.state === "wander" && Z > 8) ce = (v.tx - v.x) / Z, de = (v.ty - v.y) / Z, _e = Q.wanderSpeed;
           }
           if (H < 1700) for (let Z of nearList) {
-            if (Z === v || Z.state === "dead") continue;
+            if (Z === v || Z.state === "dead" || mtCamadaAnimal(Z) !== mtCamadaAnimal(v)) continue;
             let be = v.x - Z.x,
               Oe = v.y - Z.y,
               yn = Zg(Q, Z.sp, v.herd && v.herd === Z.herd);
@@ -17589,7 +17647,7 @@ function Ig() {
           if (N.state === "dead") continue;
           for (let H = G + 1; H < nearList.length; H++) {
             let Q = nearList[H];
-            if (Q.state === "dead") continue;
+            if (Q.state === "dead" || mtCamadaAnimal(Q) !== mtCamadaAnimal(N)) continue;
             let ce = Zg(N.sp, Q.sp, N.herd && N.herd === Q.herd),
               de = Q.x - N.x,
               _e = Q.y - N.y;
@@ -17608,7 +17666,7 @@ function Ig() {
           }
         }
         if (u) for (let v = 0; v < 2; v++) for (let G of nearList) {
-          if (G.state === "dead" || G.sp.damage <= 0) continue;
+          if (G.state === "dead" || G.sp.damage <= 0 || mtCamadaAnimal(G) !== mtAtualizaCamada(s)) continue;
           let N = G.sp.size + ys + 14,
             H = s.px - G.x,
             Q = s.py - G.y,
@@ -17650,20 +17708,20 @@ function Ig() {
         let ameacaX = s.px, ameacaY = s.py, ameacaD = G;
         if (C.state === "wild" && !b) {
           let re = z || s.mountedId !== null ? 300 : s.crouch ? 55 : 95;
-          if (G < re && !y) C.fleeT = Math.max(C.fleeT, 1.6);
+          if (G < re && !y && mtCamada(C.x, C.y) === mtAtualizaCamada(s)) C.fleeT = Math.max(C.fleeT, 1.6);
           if (mpIsHost()) for (let pp of mpEnsure().players.values()) {
-            if (pp.dead || pp.tx === void 0) continue;
+            if (pp.dead || pp.tx === void 0 || mtCamada(C.x, C.y) !== (pp.camada || mtCamada(pp.tx, pp.ty))) continue;
             let pd = Math.hypot(C.x - pp.tx, C.y - pp.ty),
               pr = pp.mounted || pp.sprint ? 300 : pp.crouch ? 55 : 95;
             if (pd < ameacaD) ameacaD = pd, ameacaX = pp.tx, ameacaY = pp.ty;
             if (pd < pr && !Ua(pp.tx, pp.ty)) C.fleeT = Math.max(C.fleeT, 1.6);
           }
-          if (s.animals.some(W => W.state === "chase" && Math.hypot(W.x - C.x, W.y - C.y) < 320)) C.fleeT = Math.max(C.fleeT, 1.6);
+          if (s.animals.some(W => W.state === "chase" && mtCamadaAnimal(W) === mtCamada(C.x, C.y) && Math.hypot(W.x - C.x, W.y - C.y) < 320)) C.fleeT = Math.max(C.fleeT, 1.6);
         }
         if (C.fleeT > 0 && C.state === "wild") {
           let re = Math.atan2(C.y - ameacaY, C.x - ameacaX) + Math.sin(s.time * 2.2 + C.seed) * 0.35;
           N = Math.cos(re), H = Math.sin(re), Q = 218;
-        } else if (C.state === "tamed" && C.follow && !b) {
+        } else if (C.state === "tamed" && C.follow && !b && mtCamada(C.x, C.y) === mtAtualizaCamada(s)) {
           if (G > 105) N = R / (G || 1), H = v / (G || 1), Q = G > 420 ? Jg(C) : 330;else C.follow = !1, Re(C.x, C.y - 48, `${C.name} chegou! ♥`, "#ff9ec4", 16), I("neigh");
         } else {
           C.timer -= l;
@@ -17729,7 +17787,7 @@ function Ig() {
           }
           let v = !1;
           for (let G of s.animals) {
-            if (G.state === "dead") continue;
+            if (G.state === "dead" || mtCamadaAnimal(G) !== (R.camada || mtCamada(R.x, R.y))) continue;
             let dx = R.x - ox, dy = R.y - oy,
               seg2 = dx * dx + dy * dy,
               tt2 = seg2 > 0 ? Math.max(0, Math.min(1, ((G.x - ox) * dx + (G.y - oy) * dy) / seg2)) : 0;
@@ -17746,7 +17804,7 @@ function Ig() {
               break;
             }
           }
-          if (!v) {
+          if (!v && (R.camada || "superficie") === "superficie") {
             for (let G of Kg(R.x, R.y).trees) if (Math.hypot(G.x - R.x, G.y - R.y) < 10) {
               Aa(R.x, R.y, "#8a6a44", 3, 60), v = !0;
               break;
@@ -17765,7 +17823,7 @@ function Ig() {
            volta pra perto dela; depois fica aberta pra sempre. */
         if (s.cavAnim < 1 && biomaMontanha().completo) {
           let pts = [{ x: s.px, y: s.py }, ...mpRemotePositions()];
-          if (!s.cutsceneT && pts.some(pt => Math.hypot(pt.x - MT.cx, pt.y - 4400) < 980)) {
+          if (!s.cutsceneT && pts.some(pt => (pt.camada || mtCamada(pt.x, pt.y)) === "superficie" && Math.hypot(pt.x - MT.cx, pt.y - 4400) < 980)) {
             s.cutsceneT = 0.001, I("cachoeira"), mpFeed("💧 A cachoeira tá se dividindo…", "good");
           }
           if (s.cutsceneT) {
@@ -17782,8 +17840,8 @@ function Ig() {
         pz.agua = pz.aberto ? Math.max(0, pz.agua - l / 3) : Math.min(1, pz.agua + l / 3);
         if (s.pedraAnim > 0 && s.pedraAnim < 1) s.pedraAnim = Math.min(1, s.pedraAnim + l / 3.2), s.shake = Math.max(s.shake, 2.5), puzzleBroadcast();
       }
-      if (Ta.current === "playing" && !s.cavernaVista && mtNaCaverna(s.px, s.py)) s.cavernaVista = !0, P("🕳️ Caverna atrás da cachoeira: rio subterrâneo, cristais que cantam e pinturas de pegadas na parede…", "info");
-      if (Ta.current === "playing" && !s.valeVista && mtNoVale(s.px, s.py)) s.valeVista = !0, P("🌫️ Vale Escondido: floresta nublada, ruínas antigas e bichos que não existem em nenhum outro lugar do mapa.", "good");
+      if (Ta.current === "playing" && !s.cavernaVista && mtAtualizaCamada(s) === "caverna") s.cavernaVista = !0, P("🕳️ Caverna atrás da cachoeira: rio subterrâneo, cristais que cantam e pinturas de pegadas na parede…", "info");
+      if (Ta.current === "playing" && !s.valeVista && mtAtualizaCamada(s) === "vale") s.valeVista = !0, P("🌫️ Vale Escondido: floresta nublada, ruínas antigas e bichos que não existem em nenhum outro lugar do mapa.", "good");
       mpTick(l);
       if (s.cutsceneT && mpIsGuest()) { s.cutsceneT += l, s.shake = Math.max(s.shake, 2); if (s.cutsceneT >= 4.4) s.cutsceneT = 0; }
       if (mpIsGuest() && Ta.current !== "menu") mpGuestAnimalsTick(l);
@@ -17936,18 +17994,105 @@ function Ig() {
       for (let s = 0; s < 4; s++) l.fillRect(-56 + s * 32, -68, 16, 30);
       l.restore(), l.fillStyle = "#3d2a18", l.fillRect(-64, -40, 128, 28), l.strokeStyle = "#c9a45c", l.lineWidth = 2, l.strokeRect(-64, -40, 128, 28), l.fillStyle = "#f3e7cf", l.font = "bold 12.5px Georgia, serif", l.textAlign = "center", l.fillText("ARMADURAS E SELAS", 0, -26), l.font = "10px system-ui, sans-serif", l.fillStyle = "#e8c98a", l.fillText("capacete · colete · sela de cavalo", 0, -16), l.strokeStyle = "#4a3421", l.lineWidth = 3, l.beginPath(), l.moveTo(-38, 16), l.lineTo(-38, 6), l.stroke(), l.fillStyle = "#4c5548", l.beginPath(), l.arc(-38, 7, 13, Math.PI, 0), l.closePath(), l.fill(), l.fillRect(-53, 6, 30, 5), l.fillStyle = "#66725c", l.fillRect(-41, -6, 6, 12), l.fillStyle = "#3f4a3a", l.beginPath(), l.moveTo(-14, -8), l.lineTo(14, -8), l.lineTo(17, 16), l.lineTo(-17, 16), l.closePath(), l.fill(), l.fillStyle = "#55614e", l.fillRect(-9, -2, 18, 13), l.strokeStyle = "#c9a45c", l.lineWidth = 2, l.beginPath(), l.moveTo(-14, 3), l.lineTo(14, 3), l.stroke(), l.fillStyle = "#6b4a2f", l.fillRect(27, -8, 9, 20), l.fillRect(40, -8, 9, 20), l.fillStyle = "#3a2d22", l.fillRect(25, 12, 13, 6), l.fillRect(38, 12, 13, 6), l.fillStyle = "#6e5233", l.fillRect(-62, 22, 124, 24), l.fillStyle = "#8a6844", l.fillRect(-67, 17, 134, 8), l.strokeStyle = "#4a3421", l.lineWidth = 2, l.strokeRect(-62, 22, 124, 24), l.strokeStyle = "#4a3421", l.lineWidth = 3, l.beginPath(), l.moveTo(-84, 46), l.lineTo(-84, 22), l.stroke(), l.fillStyle = "#8a5a36", l.beginPath(), l.ellipse(-84, 18, 17, 9, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = "#6e4525", l.beginPath(), l.ellipse(-84, 14, 10, 6, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = "#c9a45c", l.beginPath(), l.arc(-84, 12, 3.4, 0, Math.PI * 2), l.fill(), l.fillStyle = "#7a5a3a", l.beginPath(), l.ellipse(80, 34, 11, 15, 0, 0, Math.PI * 2), l.fill(), l.strokeStyle = "#4a3421", l.beginPath(), l.ellipse(80, 34, 11, 15, 0, 0, Math.PI * 2), l.stroke(), l.restore();
     }, []),
-    desenhaMontanha = le((l, u, v) => {
+    desenhaMontanha = le((l, u, v, camadaLocal) => {
       let e = estadoMontanha(),
         t = u.time,
+        camada = camadaLocal || mtAtualizaCamada(u),
         pertoVale = v(MT.vale.x, MT.vale.y, 2300),
         pertoMont = v(MT.cx, MT.cy, 1700);
-      if (!pertoVale && !pertoMont) return;
+      if (camada === "superficie" && !pertoVale && !pertoMont) return;
       let el = (x, y, rx, ry, cor) => { l.fillStyle = cor, l.beginPath(), l.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2), l.fill(); },
         linha = (pts, w, cor) => { l.strokeStyle = cor, l.lineWidth = w, l.lineCap = "round", l.lineJoin = "round", l.beginPath(), pts.forEach(([x, y], i) => i === 0 ? l.moveTo(x, y) : l.lineTo(x, y)), l.stroke(); },
         pinheiro = (x, y, r, cor) => { l.fillStyle = "rgba(0,0,0,0.22)", l.beginPath(), l.ellipse(x + 4, y + r * 0.55, r * 0.8, r * 0.36, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = cor, l.beginPath(), l.moveTo(x, y - r * 1.5), l.lineTo(x + r * 0.85, y + r * 0.5), l.lineTo(x - r * 0.85, y + r * 0.5), l.closePath(), l.fill(), l.fillStyle = "rgba(255,255,255,0.16)", l.beginPath(), l.moveTo(x, y - r * 1.5), l.lineTo(x + r * 0.42, y + r * 0.05), l.lineTo(x - r * 0.42, y + r * 0.05), l.closePath(), l.fill(); };
-      if (pertoVale) {
-        /* Vale Escondido: floresta nublada atras da montanha. Antes
-           de desbloquear e so nevoa e paredao de pedra. */
+      let desenhaTunel = () => {
+        /* Tunel entre caverna e vale: corredor de pedra com tochas,
+           pontas escuras — de um lado nao se ve o interior do outro. */
+        l.fillStyle = "#100d0a", l.fillRect(MT.tunel.x0 - 46, MT.tunel.y0 - 40, MT.tunel.x1 - MT.tunel.x0 + 92, MT.tunel.y1 - MT.tunel.y0 + 80);
+        l.fillStyle = "#241c14", l.fillRect(MT.tunel.x0, MT.tunel.y0, MT.tunel.x1 - MT.tunel.x0, MT.tunel.y1 - MT.tunel.y0);
+        l.fillStyle = "#33291f", l.fillRect(MT.tunel.x0 + 24, MT.tunel.y0, MT.tunel.x1 - MT.tunel.x0 - 48, MT.tunel.y1 - MT.tunel.y0);
+        for (let i = 0; i < 6; i++) {
+          let y = MT.tunel.y0 + 260 + i * 300, x = i % 2 ? MT.tunel.x1 - 26 : MT.tunel.x0 + 26,
+            fl = Math.sin(t * 11 + i * 2) * 3;
+          let gr = l.createRadialGradient(x, y, 3, x, y, 90);
+          gr.addColorStop(0, "rgba(255,170,60,0.5)"), gr.addColorStop(1, "rgba(255,170,60,0)");
+          el(x, y, 90, 90, gr);
+          l.fillStyle = "#f5a83d", l.beginPath(), l.moveTo(x - 7, y + 8), l.quadraticCurveTo(x, y - 18 - fl, x + 7, y + 8), l.closePath(), l.fill();
+        }
+        l.fillStyle = "#0b0908", l.fillRect(MT.tunel.x0, MT.tunel.y0, MT.tunel.x1 - MT.tunel.x0, 54), l.fillRect(MT.tunel.x0, MT.tunel.y1 - 54, MT.tunel.x1 - MT.tunel.x0, 54);
+      };
+      let desenhaCavernaInterior = () => {
+        {
+          /* Interior subterraneo: pedra fechando tudo em volta,
+             corredor da entrada terminando na cortina de agua vista
+             por tras — nada do lago/montanha aparece daqui. */
+          el(MT.cx, 3820, 1120, 980, "#100d0a");
+          l.fillStyle = "#17120e", l.fillRect(MT.passagem.x0 - 34, MT.passagem.y0, MT.passagem.x1 - MT.passagem.x0 + 68, MT.passagem.y1 - MT.passagem.y0);
+          l.fillStyle = "#2b2118", l.fillRect(MT.passagem.x0, MT.passagem.y0, MT.passagem.x1 - MT.passagem.x0, MT.passagem.y1 - MT.passagem.y0);
+          let cortina = l.createLinearGradient(0, 4360, 0, MT.passagem.y1);
+          cortina.addColorStop(0, "rgba(70,150,190,0)"), cortina.addColorStop(1, "rgba(70,150,190,0.92)");
+          l.fillStyle = cortina, l.fillRect(MT.passagem.x0, 4360, MT.passagem.x1 - MT.passagem.x0, MT.passagem.y1 - 4360);
+          let pz = e.puzzle;
+          el(MT.caverna.x, MT.caverna.y, MT.caverna.rx, MT.caverna.ry, "#241e18");
+          el(MT.alcova.x, MT.alcova.y, MT.alcova.rx, MT.alcova.ry, "#1c1611");
+          el(MT.caverna.x, MT.caverna.y, MT.caverna.rx * 0.9, MT.caverna.ry * 0.88, "#33291f");
+          /* pinturas: ordem dos cristais + marcas da agua */
+          l.font = "bold 30px Georgia, serif", l.textAlign = "center";
+          let simbolos = ["🪽", "🐐", "🐾", "🐆"];
+          simbolos.forEach((sim, i) => {
+            let x = MT.cx - 322 + i * 215;
+            l.fillStyle = pz.cristais.length > i || pz.etapa > 0 ? "rgba(125,239,252,0.95)" : "rgba(232,220,190,0.75)", l.fillText(sim, x, 3860);
+            l.fillStyle = "rgba(232,220,190,0.6)", l.beginPath(), l.ellipse(x - 18, 3889, 11, 6, 0.5, 0, Math.PI * 2), l.fill(), l.beginPath(), l.ellipse(x + 18, 3901, 11, 6, 0.5, 0, Math.PI * 2), l.fill();
+          });
+          l.fillStyle = "rgba(232,220,190,0.8)", l.font = "bold 26px Georgia, serif";
+          l.fillText("☾", MT.comportas[2].x, 4100), l.fillText("☀", MT.cx, 4030), l.fillText("〰", MT.comportas[0].x, 4100);
+          l.strokeStyle = "rgba(125,200,230,0.5)", l.lineWidth = 4;
+          [4116, 4036, 3956].forEach(y => { l.beginPath(), l.moveTo(MT.cx - 440, y), l.lineTo(MT.cx + 440, y), l.stroke(); });
+          /* rio subterraneo + canal da porta */
+          linha(MT.rioCaverna, 40 + pz.agua * 62, "#2e6e96");
+          l.save(), l.setLineDash([22, 26]), l.lineDashOffset = -t * 110, linha(MT.rioCaverna, 16, "rgba(190,230,245,0.8)"), l.restore();
+          linha(MT.canal, 26 + pz.agua * 96, "#2e6e96");
+          if (pz.agua < 0.55) for (let i = 0; i < 5; i++) el(MT.cx - 280 + i * 140, 3910 + Math.sin(i * 2.1) * 16, 44, 24, "#8d8574");
+          /* cristais */
+          for (let c of MT.cristais) {
+            let aceso = pz.etapa > 0 || pz.cristais.includes(c.id),
+              pulso = aceso ? 1 + Math.sin(t * 5 + c.x) * 0.08 : 1;
+            if (aceso) { let gr = l.createRadialGradient(c.x, c.y, 4, c.x, c.y, 95); gr.addColorStop(0, c.cor + "cc"), gr.addColorStop(1, c.cor + "00"); el(c.x, c.y, 95, 95, gr); }
+            l.fillStyle = aceso ? c.cor : "#5a6a72", l.beginPath(), l.moveTo(c.x, c.y - 46 * pulso), l.lineTo(c.x + 22, c.y + 18), l.lineTo(c.x - 22, c.y + 18), l.closePath(), l.fill();
+            l.fillStyle = "rgba(255,255,255,0.65)", l.beginPath(), l.moveTo(c.x, c.y - 46 * pulso), l.lineTo(c.x + 9, c.y + 6), l.lineTo(c.x - 4, c.y + 6), l.closePath(), l.fill();
+          }
+          /* comportas */
+          for (let c of MT.comportas) {
+            let aberta = pz.comportas.includes(c.id) || pz.aberto,
+              dy = aberta ? -52 : 0;
+            l.fillStyle = "#4a4238", l.fillRect(c.x - 58, c.y - 66, 20, 112), l.fillRect(c.x + 38, c.y - 66, 20, 112);
+            l.fillStyle = aberta ? "#7a6e58" : "#665c4a", l.fillRect(c.x - 44, c.y - 58 + dy, 88, 96);
+            l.strokeStyle = "rgba(30,24,16,0.7)", l.lineWidth = 3, l.strokeRect(c.x - 44, c.y - 58 + dy, 88, 96);
+            l.fillStyle = "#e8dcc0", l.font = "bold 26px Georgia, serif", l.fillText(c.id === "sol" ? "☀" : c.id === "lua" ? "☾" : "〰", c.x, c.y - 6 + dy);
+            if (aberta) l.fillStyle = "#c9b48a", l.fillRect(c.x + 44, c.y + 22, 26, 14);
+          }
+          /* porta de pedra do fundo + tunel */
+          let abertura = Math.max(e.pedraAnim, e.valeAberto ? 1 : 0);
+          if (abertura > 0) desenhaTunel();
+          let parede = (1 - abertura) * 86;
+          if (parede > 2) {
+            l.fillStyle = "#57503f", l.fillRect(MT.cx - parede - 86, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0), l.fillRect(MT.cx + parede, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0);
+            l.strokeStyle = "rgba(30,24,16,0.6)", l.lineWidth = 3, l.strokeRect(MT.cx - parede - 86, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0), l.strokeRect(MT.cx + parede, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0);
+          }
+          /* altar vazio + pegada invertida */
+          l.fillStyle = "#6e6552", l.fillRect(MT.altar.x - 74, MT.altar.y - 18, 148, 44), l.fillStyle = "#8d8574", l.fillRect(MT.altar.x - 86, MT.altar.y - 34, 172, 20);
+          l.fillStyle = "rgba(232,220,190,0.75)", l.beginPath(), l.ellipse(MT.altar.x - 16, MT.altar.y + 58, 13, 7, -0.5, 0, Math.PI * 2), l.fill(), l.beginPath(), l.ellipse(MT.altar.x + 18, MT.altar.y + 44, 13, 7, -0.5, 0, Math.PI * 2), l.fill();
+          /* estalactites */
+          l.fillStyle = "#3d342a";
+          for (let i = 0; i < 10; i++) {
+            let x = MT.cx - 460 + i * 102, y = 3620 + (i % 3) * 26;
+            l.beginPath(), l.moveTo(x - 20, y), l.lineTo(x + 20, y), l.lineTo(x, y + 58 + i % 4 * 14), l.closePath(), l.fill();
+          }
+        }
+      };
+      if (camada === "vale") {
+        /* Vale Escondido subterraneo: so quem entrou pelo tunel ou
+           pela passagem larga ve o interior; pedra fecha a volta. */
+        el(MT.vale.x, MT.vale.y, MT.vale.rx + 720, MT.vale.ry + 720, "#100d0a");
         el(MT.vale.x, MT.vale.y + 26, MT.vale.rx, MT.vale.ry, "rgba(20,34,24,0.35)");
         let g = l.createRadialGradient(MT.vale.x, MT.vale.y, 200, MT.vale.x, MT.vale.y, MT.vale.rx);
         g.addColorStop(0, "#4a7a5c"), g.addColorStop(0.75, "#38604a"), g.addColorStop(1, "#2c4f3c");
@@ -17977,17 +18122,61 @@ function Ig() {
         l.restore();
         /* trilha do vale e passagem larga */
         linha([[MT.cx, 2050], [17600, 1750], [17950, 1550], [MT.acampVale.x, MT.acampVale.y]], 34, "rgba(180,155,109,0.55)");
-        if (e.valeAberto) linha(MT.passagemLarga, 120, "rgba(160,138,96,0.5)"), linha(MT.passagemLarga, 62, "rgba(196,172,122,0.65)");
+        if (e.valeAberto) {
+          l.save(), l.beginPath(), l.ellipse(MT.vale.x, MT.vale.y, MT.vale.rx, MT.vale.ry, 0, 0, Math.PI * 2), l.clip();
+          linha(MT.passagemLarga, 120, "rgba(160,138,96,0.5)"), linha(MT.passagemLarga, 62, "rgba(196,172,122,0.65)");
+          l.restore();
+        }
         /* nevoa do vale */
         for (let i = 0; i < 5; i++) {
           let y = MT.vale.y - 720 + i * 360 + Math.sin(t * 0.24 + i * 2) * 26;
           l.fillStyle = `rgba(232,242,238,${e.valeAberto ? 0.13 : 0.3})`, l.beginPath(), l.ellipse(MT.vale.x + Math.sin(t * 0.16 + i) * 180, y, MT.vale.rx * 0.92, 110, 0, 0, Math.PI * 2), l.fill();
         }
-        if (!e.valeAberto) {
-          l.strokeStyle = "rgba(90,82,66,0.9)", l.lineWidth = 54, l.beginPath(), l.ellipse(MT.vale.x, MT.vale.y, MT.vale.rx - 20, MT.vale.ry - 20, 0, 0, Math.PI * 2), l.stroke();
-          l.strokeStyle = "rgba(140,130,108,0.75)", l.lineWidth = 22, l.beginPath(), l.ellipse(MT.vale.x, MT.vale.y, MT.vale.rx - 52, MT.vale.ry - 52, 0, 0, Math.PI * 2), l.stroke();
+        l.font = "bold 40px Georgia, serif", l.textAlign = "center", l.fillStyle = "rgba(255,248,230,0.4)", l.fillText("VALE ESCONDIDO", MT.vale.x, MT.vale.y - MT.vale.ry + 96);
+        /* Paredao de pedra fechando o vale; as bocas do tunel (sul)
+           e da passagem larga (leste) sao desenhadas por cima. */
+        l.strokeStyle = "#241d16", l.lineWidth = 92, l.beginPath(), l.ellipse(MT.vale.x, MT.vale.y, MT.vale.rx - 8, MT.vale.ry - 8, 0, 0, Math.PI * 2), l.stroke();
+        l.strokeStyle = "#3d342a", l.lineWidth = 34, l.beginPath(), l.ellipse(MT.vale.x, MT.vale.y, MT.vale.rx - 44, MT.vale.ry - 44, 0, 0, Math.PI * 2), l.stroke();
+        desenhaTunel();
+        if (e.valeAberto) {
+          l.save(), l.translate(MT.vale.x + MT.vale.rx - 18, 1200), l.rotate(-0.18);
+          el(0, 0, 92, 138, "#0b0908"), l.strokeStyle = "#57503f", l.lineWidth = 18, l.beginPath(), l.ellipse(0, 0, 92, 138, 0, 0, Math.PI * 2), l.stroke();
+          l.restore();
+        }
+        return;
+      }
+      if (camada === "caverna") {
+        desenhaCavernaInterior();
+        return;
+      }
+      if (pertoVale) {
+        /* Superficie: o vale fica debaixo da pedra. De fora so se
+           ve o teto de rocha e, depois de aberto, a boca escura da
+           passagem larga — nunca o interior. */
+        if (e.valeAberto) linha(MT.passagemLarga, 120, "rgba(160,138,96,0.5)"), linha(MT.passagemLarga, 62, "rgba(196,172,122,0.65)");
+        let teto = l.createRadialGradient(MT.vale.x, MT.vale.y, 200, MT.vale.x, MT.vale.y, MT.vale.rx);
+        teto.addColorStop(0, "#6b6355"), teto.addColorStop(0.75, "#57503f"), teto.addColorStop(1, "#453e32");
+        el(MT.vale.x, MT.vale.y + 30, MT.vale.rx + 36, MT.vale.ry + 36, "rgba(18,28,20,0.4)");
+        el(MT.vale.x, MT.vale.y, MT.vale.rx + 24, MT.vale.ry + 24, teto);
+        l.strokeStyle = "rgba(46,40,30,0.45)", l.lineWidth = 5;
+        for (let i = 0; i < 7; i++) {
+          let y = MT.vale.y - 660 + i * 220;
+          l.beginPath();
+          for (let x = MT.vale.x - 1250; x <= MT.vale.x + 1250; x += 110) {
+            let yy = y + Math.sin(x / 230 + i * 1.9) * 24;
+            if (x === MT.vale.x - 1250) l.moveTo(x, yy); else l.lineTo(x, yy);
+          }
+          l.stroke();
+        }
+        if (e.valeAberto) {
+          l.save(), l.translate(MT.vale.x + MT.vale.rx + 8, 1200), l.rotate(-0.18);
+          el(0, 0, 86, 132, "#0b0908"), l.strokeStyle = "#57503f", l.lineWidth = 18, l.beginPath(), l.ellipse(0, 0, 86, 132, 0, 0, Math.PI * 2), l.stroke();
+          l.restore();
         } else {
-          l.font = "bold 40px Georgia, serif", l.textAlign = "center", l.fillStyle = "rgba(255,248,230,0.4)", l.fillText("VALE ESCONDIDO", MT.vale.x, MT.vale.y - MT.vale.ry + 96);
+          for (let i = 0; i < 5; i++) {
+            let y = MT.vale.y - 720 + i * 360 + Math.sin(t * 0.24 + i * 2) * 26;
+            l.fillStyle = "rgba(232,242,238,0.3)", l.beginPath(), l.ellipse(MT.vale.x + Math.sin(t * 0.16 + i) * 180, y, MT.vale.rx * 0.92, 110, 0, 0, Math.PI * 2), l.fill();
+          }
         }
       }
       if (!pertoMont) return;
@@ -18042,78 +18231,6 @@ function Ig() {
           l.beginPath(), l.moveTo(x + Math.cos(ang) * 30, y + Math.sin(ang) * 30), l.lineTo(x - Math.cos(ang) * 30, y - Math.sin(ang) * 30), l.stroke();
         }
       }
-      /* caverna (so aparece quando a agua comeca a se dividir) */
-      if (e.cavAnim > 0.25) {
-        let pz = e.puzzle;
-        el(MT.caverna.x, MT.caverna.y, MT.caverna.rx, MT.caverna.ry, "#241e18");
-        el(MT.alcova.x, MT.alcova.y, MT.alcova.rx, MT.alcova.ry, "#1c1611");
-        el(MT.caverna.x, MT.caverna.y, MT.caverna.rx * 0.9, MT.caverna.ry * 0.88, "#33291f");
-        /* pinturas: ordem dos cristais + marcas da agua */
-        l.font = "bold 30px Georgia, serif", l.textAlign = "center";
-        let simbolos = ["🪽", "🐐", "🐾", "🐆"];
-        simbolos.forEach((sim, i) => {
-          let x = MT.cx - 322 + i * 215;
-          l.fillStyle = pz.cristais.length > i || pz.etapa > 0 ? "rgba(125,239,252,0.95)" : "rgba(232,220,190,0.75)", l.fillText(sim, x, 3860);
-          l.fillStyle = "rgba(232,220,190,0.6)", l.beginPath(), l.ellipse(x - 18, 3889, 11, 6, 0.5, 0, Math.PI * 2), l.fill(), l.beginPath(), l.ellipse(x + 18, 3901, 11, 6, 0.5, 0, Math.PI * 2), l.fill();
-        });
-        l.fillStyle = "rgba(232,220,190,0.8)", l.font = "bold 26px Georgia, serif";
-        l.fillText("☾", MT.comportas[2].x, 4100), l.fillText("☀", MT.cx, 4030), l.fillText("〰", MT.comportas[0].x, 4100);
-        l.strokeStyle = "rgba(125,200,230,0.5)", l.lineWidth = 4;
-        [4116, 4036, 3956].forEach(y => { l.beginPath(), l.moveTo(MT.cx - 440, y), l.lineTo(MT.cx + 440, y), l.stroke(); });
-        /* rio subterraneo + canal da porta */
-        linha(MT.rioCaverna, 40 + pz.agua * 62, "#2e6e96");
-        l.save(), l.setLineDash([22, 26]), l.lineDashOffset = -t * 110, linha(MT.rioCaverna, 16, "rgba(190,230,245,0.8)"), l.restore();
-        linha(MT.canal, 26 + pz.agua * 96, "#2e6e96");
-        if (pz.agua < 0.55) for (let i = 0; i < 5; i++) el(MT.cx - 280 + i * 140, 3910 + Math.sin(i * 2.1) * 16, 44, 24, "#8d8574");
-        /* cristais */
-        for (let c of MT.cristais) {
-          let aceso = pz.etapa > 0 || pz.cristais.includes(c.id),
-            pulso = aceso ? 1 + Math.sin(t * 5 + c.x) * 0.08 : 1;
-          if (aceso) { let gr = l.createRadialGradient(c.x, c.y, 4, c.x, c.y, 95); gr.addColorStop(0, c.cor + "cc"), gr.addColorStop(1, c.cor + "00"); el(c.x, c.y, 95, 95, gr); }
-          l.fillStyle = aceso ? c.cor : "#5a6a72", l.beginPath(), l.moveTo(c.x, c.y - 46 * pulso), l.lineTo(c.x + 22, c.y + 18), l.lineTo(c.x - 22, c.y + 18), l.closePath(), l.fill();
-          l.fillStyle = "rgba(255,255,255,0.65)", l.beginPath(), l.moveTo(c.x, c.y - 46 * pulso), l.lineTo(c.x + 9, c.y + 6), l.lineTo(c.x - 4, c.y + 6), l.closePath(), l.fill();
-        }
-        /* comportas */
-        for (let c of MT.comportas) {
-          let aberta = pz.comportas.includes(c.id) || pz.aberto,
-            dy = aberta ? -52 : 0;
-          l.fillStyle = "#4a4238", l.fillRect(c.x - 58, c.y - 66, 20, 112), l.fillRect(c.x + 38, c.y - 66, 20, 112);
-          l.fillStyle = aberta ? "#7a6e58" : "#665c4a", l.fillRect(c.x - 44, c.y - 58 + dy, 88, 96);
-          l.strokeStyle = "rgba(30,24,16,0.7)", l.lineWidth = 3, l.strokeRect(c.x - 44, c.y - 58 + dy, 88, 96);
-          l.fillStyle = "#e8dcc0", l.font = "bold 26px Georgia, serif", l.fillText(c.id === "sol" ? "☀" : c.id === "lua" ? "☾" : "〰", c.x, c.y - 6 + dy);
-          if (aberta) l.fillStyle = "#c9b48a", l.fillRect(c.x + 44, c.y + 22, 26, 14);
-        }
-        /* porta de pedra do fundo + tunel */
-        let abertura = Math.max(e.pedraAnim, e.valeAberto ? 1 : 0);
-        if (abertura > 0) {
-          l.fillStyle = "#17120e", l.fillRect(MT.tunel.x0, MT.tunel.y0, MT.tunel.x1 - MT.tunel.x0, MT.tunel.y1 - MT.tunel.y0);
-          let gl = l.createLinearGradient(0, MT.tunel.y0, 0, MT.tunel.y0 + 900);
-          gl.addColorStop(0, "rgba(255,244,200,0.85)"), gl.addColorStop(1, "rgba(255,244,200,0)");
-          l.fillStyle = gl, l.fillRect(MT.tunel.x0, MT.tunel.y0, MT.tunel.x1 - MT.tunel.x0, 900);
-          for (let i = 0; i < 6; i++) {
-            let y = MT.tunel.y0 + 260 + i * 300, x = i % 2 ? MT.tunel.x1 - 26 : MT.tunel.x0 + 26,
-              fl = Math.sin(t * 11 + i * 2) * 3;
-            let gr = l.createRadialGradient(x, y, 3, x, y, 90);
-            gr.addColorStop(0, "rgba(255,170,60,0.5)"), gr.addColorStop(1, "rgba(255,170,60,0)");
-            el(x, y, 90, 90, gr);
-            l.fillStyle = "#f5a83d", l.beginPath(), l.moveTo(x - 7, y + 8), l.quadraticCurveTo(x, y - 18 - fl, x + 7, y + 8), l.closePath(), l.fill();
-          }
-        }
-        let parede = (1 - abertura) * 86;
-        if (parede > 2) {
-          l.fillStyle = "#57503f", l.fillRect(MT.cx - parede - 86, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0), l.fillRect(MT.cx + parede, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0);
-          l.strokeStyle = "rgba(30,24,16,0.6)", l.lineWidth = 3, l.strokeRect(MT.cx - parede - 86, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0), l.strokeRect(MT.cx + parede, MT.porta.y0, 86, MT.porta.y1 - MT.porta.y0);
-        }
-        /* altar vazio + pegada invertida */
-        l.fillStyle = "#6e6552", l.fillRect(MT.altar.x - 74, MT.altar.y - 18, 148, 44), l.fillStyle = "#8d8574", l.fillRect(MT.altar.x - 86, MT.altar.y - 34, 172, 20);
-        l.fillStyle = "rgba(232,220,190,0.75)", l.beginPath(), l.ellipse(MT.altar.x - 16, MT.altar.y + 58, 13, 7, -0.5, 0, Math.PI * 2), l.fill(), l.beginPath(), l.ellipse(MT.altar.x + 18, MT.altar.y + 44, 13, 7, -0.5, 0, Math.PI * 2), l.fill();
-        /* estalactites */
-        l.fillStyle = "#3d342a";
-        for (let i = 0; i < 10; i++) {
-          let x = MT.cx - 460 + i * 102, y = 3620 + (i % 3) * 26;
-          l.beginPath(), l.moveTo(x - 20, y), l.lineTo(x + 20, y), l.lineTo(x, y + 58 + i % 4 * 14), l.closePath(), l.fill();
-        }
-      }
       /* cachoeira: parede de agua que se divide no meio */
       let abertura = e.cavAnim * 96,
         cortinas = [[MT.queda.x0, MT.cx - abertura], [MT.cx + abertura, MT.queda.x1]];
@@ -18161,8 +18278,15 @@ function Ig() {
         C = q + s,
         R = te + f,
         v = (m, j, K) => m > q - K && m < C + K && j > te - K && j < R + K,
-        vd = Vd(q, te, C, R);
-      l.fillStyle = "#41663a", l.fillRect(0, 0, s, f), l.save(), l.translate(s / 2 - _, f / 2 - z), l.fillStyle = "#2c4a2e", l.fillRect(-600, -600, ye + 1200, 600), l.fillRect(-600, ye, ye + 1200, 600), l.fillRect(-600, 0, 600, ye), l.fillRect(ye, 0, 600, ye);
+        vd = Vd(q, te, C, R),
+        camada = mtAtualizaCamada(u),
+        subterraneo = camada !== "superficie";
+      /* Subterraneo: fundo de pedra e nada da superficie entra no
+         desenho. Na superficie, caverna/vale ficam cobertos e so
+         as entradas aparecem (desenhaMontanha cuida disso). */
+      l.fillStyle = subterraneo ? "#090706" : "#41663a", l.fillRect(0, 0, s, f), l.save(), l.translate(s / 2 - _, f / 2 - z);
+      if (!subterraneo) {
+      l.fillStyle = "#2c4a2e", l.fillRect(-600, -600, ye + 1200, 600), l.fillRect(-600, ye, ye + 1200, 600), l.fillRect(-600, 0, 600, ye), l.fillRect(ye, 0, 600, ye);
       for (let m of We) {
         let j = m.rect;
         if (j.x > C || j.x + j.w < q || j.y > R || j.y + j.h < te) continue;
@@ -18237,22 +18361,23 @@ function Ig() {
           l.beginPath(), l.ellipse(K, re, 34, 5, 0, 0, Math.PI * 2), l.fill();
         }
       }
-      desenhaMontanha(l, u, v);
-      let campVis = v(L.x, L.y, L.r + 460);
+      }
+      desenhaMontanha(l, u, v, camada);
+      let campVis = !subterraneo && v(L.x, L.y, L.r + 460);
       if (campVis) l.fillStyle = "#97804f", l.beginPath(), l.arc(L.x, L.y, L.r, 0, Math.PI * 2), l.fill(), l.fillStyle = "rgba(138,111,77,0.85)", l.beginPath(), l.arc(L.x, L.y, L.r * 0.78, 0, Math.PI * 2), l.fill(), l.strokeStyle = "rgba(155,226,155,0.5)", l.lineWidth = 3, l.setLineDash([12, 12]), l.beginPath(), l.arc(L.x, L.y, L.r, 0, Math.PI * 2), l.stroke(), l.setLineDash([]), l.fillStyle = "rgba(151,128,79,0.55)", l.fillRect(L.x - 34, L.y - L.r - 340, 68, 360);
       l.strokeStyle = "rgba(150,190,96,0.5)", l.lineWidth = 2, l.beginPath();
       for (let m of vd.grass) {
-        if (!v(m.x, m.y, 12)) continue;
+        if (subterraneo || !v(m.x, m.y, 12) || mtNoVale(m.x, m.y) || mtNaCaverna(m.x, m.y) || (m.x > MT.queda.x0 - 50 && m.x < MT.queda.x1 + 50 && m.y > MT.queda.y0 - 60 && m.y < MT.queda.y1 + 120)) continue;
         let j = Math.sin(u.time * 1.6 + m.x * 0.05) * 2;
         l.moveTo(m.x, m.y), l.lineTo(m.x - 4 * m.s + j, m.y - 9 * m.s), l.moveTo(m.x + 3, m.y), l.lineTo(m.x + 3 + j, m.y - 11 * m.s), l.moveTo(m.x + 6, m.y), l.lineTo(m.x + 10 * m.s + j, m.y - 8 * m.s);
       }
       l.stroke();
       for (let m of vd.rocks) {
-        if (!v(m.x, m.y, m.r + 8)) continue;
+        if (subterraneo || !v(m.x, m.y, m.r + 8)) continue;
         l.fillStyle = "rgba(0,0,0,0.22)", l.beginPath(), l.ellipse(m.x + 3, m.y + m.r * 0.5, m.r, m.r * 0.45, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = "#8d9299", l.beginPath(), l.ellipse(m.x, m.y, m.r, m.r * 0.78, 0.4, 0, Math.PI * 2), l.fill(), l.fillStyle = "#a9aeb5", l.beginPath(), l.ellipse(m.x - m.r * 0.25, m.y - m.r * 0.25, m.r * 0.55, m.r * 0.4, 0.4, 0, Math.PI * 2), l.fill();
       }
       for (let m of vd.bushes) {
-        if (!v(m.x, m.y, m.r + 10)) continue;
+        if (subterraneo || !v(m.x, m.y, m.r + 10)) continue;
         l.fillStyle = "rgba(0,0,0,0.18)", l.beginPath(), l.ellipse(m.x + 3, m.y + 6, m.r, m.r * 0.6, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = "#2f5d33", l.beginPath(), l.arc(m.x, m.y, m.r * 0.78, 0, Math.PI * 2), l.fill(), l.fillStyle = "#3d7342", l.beginPath(), l.arc(m.x - m.r * 0.4, m.y - m.r * 0.25, m.r * 0.52, 0, Math.PI * 2), l.fill(), l.beginPath(), l.arc(m.x + m.r * 0.42, m.y - m.r * 0.15, m.r * 0.48, 0, Math.PI * 2), l.fill(), l.fillStyle = "rgba(214,84,74,0.85)", l.beginPath(), l.arc(m.x - m.r * 0.3, m.y - m.r * 0.4, 3, 0, Math.PI * 2), l.fill(), l.beginPath(), l.arc(m.x + m.r * 0.35, m.y + m.r * 0.1, 3, 0, Math.PI * 2), l.fill();
       }
       if (campVis) {
@@ -18277,7 +18402,7 @@ function Ig() {
       for (let [m, j, K] of [[17, 40 + G, "#e8762a"], [11, 30 + G, "#f5a83d"], [6, 19 + G * 0.6, "#ffd76a"]]) l.fillStyle = K, l.beginPath(), l.moveTo(Ee.x - m, Ee.y + 6), l.quadraticCurveTo(Ee.x - m * 0.4, Ee.y - j * 0.55, Ee.x + G * 0.4, Ee.y - j), l.quadraticCurveTo(Ee.x + m * 0.5, Ee.y - j * 0.5, Ee.x + m, Ee.y + 6), l.closePath(), l.fill();
       l.save(), l.translate(L.x + 58, L.y - L.r + 26), l.fillStyle = "#5a4028", l.fillRect(-3, -6, 6, 44), l.fillStyle = "#7a5a3a", l.fillRect(-52, -30, 104, 24), l.fillStyle = "#f3e7cf", l.font = "bold 13px Georgia, serif", l.textAlign = "center", l.fillText("FLORESTA ↑", 0, -14), l.fillStyle = "#2f5d33", l.fillRect(-78, 2, 156, 24), l.fillStyle = "#cdeac0", l.font = "bold 12px Georgia, serif", l.fillText("ZONA SEGURA · SEM TIROS", 0, 18), l.restore();
       }
-      if (clandVisivel() && v(clandPos.x, clandPos.y, 150)) {
+      if (!subterraneo && clandVisivel() && v(clandPos.x, clandPos.y, 150)) {
         /* Caçador clandestino: sozinho, sem barraca, perto do portão. */
         let bob = Math.sin(u.time * 2.2) * 1.5,
           st = u.save.daily ? u.save.daily.state : "done";
@@ -18305,12 +18430,12 @@ function Ig() {
         l.restore();
       }
       for (let m of vd.trees) {
-        if (!v(m.x, m.y, m.r + 16)) continue;
+        if (subterraneo || !v(m.x, m.y, m.r + 16)) continue;
         l.fillStyle = "rgba(0,0,0,0.22)", l.beginPath(), l.ellipse(m.x + 5, m.y + 8, m.r * 0.8, m.r * 0.4, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = "#5a4028", l.beginPath(), l.arc(m.x, m.y, 8, 0, Math.PI * 2), l.fill();
       }
       let H = cf.vis || (cf.vis = []);
       H.length = 0;
-      for (let m of u.animals) if (v(m.x, m.y, 90)) H.push(m);
+      for (let m of u.animals) if (v(m.x, m.y, 90) && mtCamadaAnimal(m) === camada) H.push(m);
       H.sort((m, j) => (m.state === "dead" ? 0 : 1) - (j.state === "dead" ? 0 : 1) || m.y - j.y);
       for (let m of H) {
         if (!v(m.x, m.y, 90)) continue;
@@ -18319,7 +18444,7 @@ function Ig() {
       }
       for (let m of u.horses) {
         if (m.state === "mounted") continue;
-        if (!v(m.x, m.y, 110)) continue;
+        if (!v(m.x, m.y, 110) || mtCamada(m.x, m.y) !== camada) continue;
         zs(l, m);
       }
       mpDrawRemotes(l, v);
@@ -18327,8 +18452,11 @@ function Ig() {
       if (Q && Ta.current !== "dead") zs(l, Q);
       if (Ta.current !== "dead") {
         let m = u.hurtCd > 0.25 && Math.floor(u.time * 14) % 2 === 0;
-        let altP = mtAlt(u.px, u.py);
-        if (l.save(), l.translate(u.px, u.py - altP * 30), l.scale(1 + altP * 0.2, 1 + altP * 0.2), u.crouch && !Q && l.scale(0.8, 0.8), l.fillStyle = `rgba(0,0,0,${0.3 - altP * 0.14})`, l.beginPath(), l.ellipse(3 + altP * 16, 8 + altP * 30, 19, 11, 0, 0, Math.PI * 2), l.fill(), m) l.globalAlpha = 0.45;
+        let altP = camada === "superficie" ? mtAlt(u.px, u.py) : 0;
+        /* Colado no chao da trilha/plato: corpo no ponto exato
+           (px,py), sombra embaixo dos pes. A altura so aumenta um
+           pouco a escala — nada de deslocar o boneco pra cima. */
+        if (l.save(), l.translate(u.px, u.py), l.scale(1 + altP * 0.1, 1 + altP * 0.1), u.crouch && !Q && l.scale(0.8, 0.8), l.fillStyle = "rgba(0,0,0,0.3)", l.beginPath(), l.ellipse(3, 8, 19, 11, 0, 0, Math.PI * 2), l.fill(), m) l.globalAlpha = 0.45;
         let K = Math.hypot(u.pvx, u.pvy) > 30 || u.keys.size > 0 || u.joyActive ? Math.sin(u.time * (u.crouch ? 6.5 : 11)) * (u.crouch ? 3.5 : 6) : 0;
         if (l.rotate(u.aimAngle), l.strokeStyle = Fe(u.save, "perneiras") > 0 ? "#6b4a2f" : "#4a3b2a", l.lineWidth = Fe(u.save, "perneiras") > 0 ? 8.5 : 7, l.lineCap = "round", Q) l.beginPath(), l.moveTo(-2, -8), l.lineTo(2, -24), l.stroke(), l.beginPath(), l.moveTo(-2, 8), l.lineTo(2, 24), l.stroke();else l.beginPath(), l.moveTo(-4, -6), l.lineTo(-10 + K, -10), l.stroke(), l.beginPath(), l.moveTo(-4, 6), l.lineTo(-10 - K, 10), l.stroke();
         l.fillStyle = "#6e5233", l.beginPath(), l.ellipse(-11, 0, 9, 11, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = Fe(u.save, "colete") > 0 ? "#3f4a3a" : "#7a4a2a", l.beginPath(), l.ellipse(0, 0, 14, 12.5, 0, 0, Math.PI * 2), l.fill(), l.fillStyle = Fe(u.save, "colete") > 0 ? "#55614e" : "#96603a", l.beginPath(), l.ellipse(2, 0, 10, 9, 0, 0, Math.PI * 2), l.fill();
@@ -18356,7 +18484,7 @@ function Ig() {
           let K = 44 + j * 24;
           l.beginPath(), l.arc(u.px + Math.cos(u.aimAngle) * K, u.py + Math.sin(u.aimAngle) * K, 2.4, 0, Math.PI * 2), l.fill();
         }
-        let m = u.animals.find(j => j.id === u.targetId && j.state !== "dead");
+        let m = u.animals.find(j => j.id === u.targetId && j.state !== "dead" && mtCamadaAnimal(j) === camada);
         if (m) {
           l.strokeStyle = "rgba(255,90,71,0.9)", l.lineWidth = 2.4;
           let j = m.sp.size + 9 + Math.sin(u.time * 6) * 2;
@@ -18367,14 +18495,18 @@ function Ig() {
         }
       }
       for (let m of u.bullets) {
+        if ((m.camada || mtCamada(m.x, m.y)) !== camada) continue;
         let j = Math.atan2(m.vy, m.vx);
         if (l.save(), l.translate(m.x, m.y), l.rotate(j), m.arrow) l.strokeStyle = "#8a6a44", l.lineWidth = 2.6, l.beginPath(), l.moveTo(-13, 0), l.lineTo(9, 0), l.stroke(), l.fillStyle = "#d8dde2", l.beginPath(), l.moveTo(9, -3), l.lineTo(16, 0), l.lineTo(9, 3), l.fill(), l.fillStyle = "#c94f30", l.beginPath(), l.moveTo(-13, 0), l.lineTo(-18, -4.5), l.lineTo(-16, 0), l.lineTo(-18, 4.5), l.fill();else l.strokeStyle = "rgba(255,224,150,0.95)", l.lineWidth = 2.6, l.lineCap = "round", l.beginPath(), l.moveTo(-15, 0), l.lineTo(3, 0), l.stroke();
         l.restore();
       }
-      for (let m of u.particles) l.globalAlpha = Math.max(0, m.life / m.maxLife), l.fillStyle = m.color, l.beginPath(), l.arc(m.x, m.y, m.size, 0, Math.PI * 2), l.fill();
+      for (let m of u.particles) {
+        if (camada === "superficie" ? mtCamada(m.x, m.y) !== "superficie" : camada === "caverna" ? !(mtNaCaverna(m.x, m.y) || mtNoTunel(m.x, m.y)) : !(mtNoVale(m.x, m.y) || mtNoTunel(m.x, m.y) && m.y <= 2180)) continue;
+        l.globalAlpha = Math.max(0, m.life / m.maxLife), l.fillStyle = m.color, l.beginPath(), l.arc(m.x, m.y, m.size, 0, Math.PI * 2), l.fill();
+      }
       l.globalAlpha = 1;
       for (let m of vd.trees) {
-        if (!v(m.x, m.y, m.r + 16)) continue;
+        if (subterraneo || !v(m.x, m.y, m.r + 16)) continue;
         if (m.kind === "pine" || m.kind === "sparse") {
           let j = m.kind === "sparse";
           l.fillStyle = j ? "#5d7a6e" : "#24482e", l.beginPath(), l.moveTo(m.x, m.y - m.r * 1.5), l.lineTo(m.x + m.r * 0.85, m.y + m.r * 0.5), l.lineTo(m.x - m.r * 0.85, m.y + m.r * 0.5), l.closePath(), l.fill(), l.fillStyle = j ? "#e8f2f4" : "#2f5d3a", l.beginPath(), l.moveTo(m.x, m.y - m.r * 1.5), l.lineTo(m.x + m.r * 0.45, m.y + m.r * 0.1), l.lineTo(m.x - m.r * 0.45, m.y + m.r * 0.1), l.closePath(), l.fill();
@@ -18388,7 +18520,10 @@ function Ig() {
         } else l.fillStyle = "#2c5a34", l.beginPath(), l.arc(m.x, m.y - 8, m.r, 0, Math.PI * 2), l.fill(), l.fillStyle = "#38703f", l.beginPath(), l.arc(m.x - m.r * 0.38, m.y - m.r * 0.42, m.r * 0.62, 0, Math.PI * 2), l.fill(), l.fillStyle = "#458550", l.beginPath(), l.arc(m.x + m.r * 0.3, m.y - m.r * 0.55, m.r * 0.5, 0, Math.PI * 2), l.fill();
       }
       l.textAlign = "center";
-      for (let m of u.floaters) l.font = `bold ${m.size}px system-ui, sans-serif`, l.globalAlpha = Math.min(1, m.life * 1.8), l.fillStyle = "rgba(0,0,0,0.65)", l.fillText(m.text, m.x + 1, m.y + 1), l.fillStyle = m.color, l.fillText(m.text, m.x, m.y);
+      for (let m of u.floaters) {
+        if (camada === "superficie" ? mtCamada(m.x, m.y) !== "superficie" : camada === "caverna" ? !(mtNaCaverna(m.x, m.y) || mtNoTunel(m.x, m.y)) : !(mtNoVale(m.x, m.y) || mtNoTunel(m.x, m.y) && m.y <= 2180)) continue;
+        l.font = `bold ${m.size}px system-ui, sans-serif`, l.globalAlpha = Math.min(1, m.life * 1.8), l.fillStyle = "rgba(0,0,0,0.65)", l.fillText(m.text, m.x + 1, m.y + 1), l.fillStyle = m.color, l.fillText(m.text, m.x, m.y);
+      }
       l.globalAlpha = 1, l.restore();
       if (!cf.vig || cf.vigKey !== s + "x" + f) {
         cf.vigKey = s + "x" + f;
@@ -18399,10 +18534,17 @@ function Ig() {
         cf.vig = vc;
       }
       l.drawImage(cf.vig, 0, 0, s, f);
-      if (mtAlt(u.px, u.py) > 0.72) {
+      if (camada === "superficie" && mtAlt(u.px, u.py) > 0.72) {
         let gn = l.createLinearGradient(0, f * 0.55, 0, f);
         gn.addColorStop(0, "rgba(240,248,246,0)"), gn.addColorStop(1, "rgba(240,248,246,0.4)");
         l.fillStyle = gn, l.fillRect(0, f * 0.55, s, f * 0.45);
+      }
+      if (subterraneo) {
+        /* Sombra de teto de pedra fechando as bordas: dentro da caverna
+           e do vale a visao termina na rocha, sem clima de superficie. */
+        let tetoSombra = l.createRadialGradient(s / 2, f / 2, Math.min(s, f) * 0.34, s / 2, f / 2, Math.max(s, f) * 0.74);
+        tetoSombra.addColorStop(0, "rgba(6,5,4,0)"), tetoSombra.addColorStop(0.72, "rgba(6,5,4,0.18)"), tetoSombra.addColorStop(1, "rgba(6,5,4,0.62)");
+        l.fillStyle = tetoSombra, l.fillRect(q, te, s, f);
       }
       if (u.cutsceneT) {
         l.fillStyle = "rgba(8,10,8,0.88)", l.fillRect(q, te, s, f * 0.085), l.fillRect(q, te + f * 0.915, s, f * 0.085);
@@ -18426,7 +18568,8 @@ function Ig() {
       if (!s) return;
       let f = X.current,
         u = l.width,
-        b = u / ye;
+        b = u / ye,
+        camadaMini = mtAtualizaCamada(f);
       let valeAbertoMini = estadoMontanha().valeAberto;
       if (!df.bg || df.bg.width !== u || df.bgVale !== valeAbertoMini) {
         df.bgVale = valeAbertoMini;
@@ -18466,7 +18609,7 @@ function Ig() {
       let porCor = df.porCor || (df.porCor = new Map());
       porCor.clear();
       for (let _ of f.animals) {
-        if (_.state === "dead" || ca[_.sp.rarity] >= 3) continue;
+        if (_.state === "dead" || ca[_.sp.rarity] >= 3 || mtCamadaAnimal(_) !== camadaMini) continue;
         let cor = fo(_.sp), arr = porCor.get(cor);
         if (!arr) arr = [], porCor.set(cor, arr);
         arr.push(_);
@@ -18480,7 +18623,7 @@ function Ig() {
         s.fill();
       }
       for (let _ of f.animals) {
-        if (_.state === "dead") continue;
+        if (_.state === "dead" || mtCamadaAnimal(_) !== camadaMini) continue;
         let z = ca[_.sp.rarity];
         if (z < 3 && _.state !== "chase") continue;
         let q = z >= 5 ? 4.2 : z === 4 ? 3.7 : z === 3 ? 3 : _.sp.behavior === "prey" ? 2.1 : 2.5,
@@ -18493,21 +18636,21 @@ function Ig() {
         if (_.state === "chase") s.strokeStyle = "#ff3b2f", s.lineWidth = 1.8, s.beginPath(), s.arc(te, C, q + 2.2, 0, Math.PI * 2), s.stroke();
         if (z >= 3) s.fillStyle = fo(_.sp), s.beginPath(), s.arc(te, C, q, 0, Math.PI * 2), s.fill(), s.strokeStyle = "rgba(10,20,12,0.75)", s.lineWidth = 1, s.stroke();
       }
-      if (clandVisivel()) {
+      if (camadaMini === "superficie" && clandVisivel()) {
         let cx = clandPos.x * b,
           cy = clandPos.y * b;
         s.fillStyle = "#33302b", s.strokeStyle = "#ffd76a", s.lineWidth = 1.6, s.beginPath(), s.arc(cx, cy, 3.4, 0, Math.PI * 2), s.fill(), s.stroke();
         if (f.save.daily && (f.save.daily.state === "available" || f.save.daily.state === "hasHead")) s.fillStyle = "#ffd76a", s.font = "bold 9px system-ui, sans-serif", s.textAlign = "center", s.fillText("!", cx, cy - 5);
       }
       for (let _ of f.horses) {
-        if (_.state === "mounted") continue;
+        if (_.state === "mounted" || mtCamadaAnimal(_) !== camadaMini) continue;
         let z = _.x * b,
           q = _.y * b;
         s.fillStyle = _.state === "tamed" ? "#ff9ec4" : "#f3e7cf", s.beginPath(), s.arc(z, q, _.state === "tamed" ? 3.2 : _.breed.rarityLabel === "Mítico" ? 3.6 : _.breed.rarityLabel === "Lendário" ? 3.1 : 2.4, 0, Math.PI * 2), s.fill();
         if (_.state === "tamed") s.strokeStyle = "#ff7ab0", s.lineWidth = 1.6, s.stroke();else if (_.breed.rarityLabel === "Mítico" || _.breed.rarityLabel === "Lendário") s.strokeStyle = _.breed.rarityLabel === "Mítico" ? "#00e5ff" : "#ffd76a", s.lineWidth = 1.8, s.stroke();
       }
       if (mpEnsure().mode === "host" || mpEnsure().mode === "guest") for (let p of mpEnsure().players.values()) {
-        if (p.x === void 0 || p.dead) continue;
+        if (p.x === void 0 || p.dead || (p.camada || "superficie") !== camadaMini) continue;
         s.fillStyle = p.color, s.strokeStyle = "#ffffff", s.lineWidth = 1.6, s.beginPath(), s.arc(p.x * b, p.y * b, 4, 0, Math.PI * 2), s.fill(), s.stroke();
       }
       s.save(), s.translate(f.px * b, f.py * b), s.rotate(f.aimAngle), s.fillStyle = "#ffffff", s.strokeStyle = "#1d3a24", s.lineWidth = 1.4, s.beginPath(), s.moveTo(7, 0), s.lineTo(-5, -4.5), s.lineTo(-5, 4.5), s.closePath(), s.fill(), s.stroke(), s.restore();
@@ -18647,7 +18790,7 @@ function Ig() {
         P("Você ainda não tem cavalo domado com sela pra chamar. Doma um cavalo selvagem e compra uma sela com a Dona Marta!", "info");
         return;
       }
-      if (mtAlt(l.px, l.py) > 0.25 || mtNaCaverna(l.px, l.py)) {
+      if (mtAtualizaCamada(l) === "caverna" || mtCamada(f.x, f.y) !== mtAtualizaCamada(l) || mtAtualizaCamada(l) === "superficie" && mtAlt(l.px, l.py) > 0.25) {
         I("whistle"), P(`Você assobiou, mas o ${f.name} não sobe a montanha — ele tá te esperando lá embaixo.`, "info");
         return;
       }
@@ -18677,7 +18820,7 @@ function Ig() {
     }, [P, ge, missaoVirada, cavalosSincronizar]),
     sb = le(() => {
       let l = X.current;
-      l.hp = Ja(l.save), l.stamina = mn(l.save), l.exhausted = !1, l.crouch = !1, l.px = L.x - 40, l.py = L.y + 60, l.pvx = 0, l.pvy = 0, l.knockT = 0, l.camX = l.px, l.camY = l.py;
+      l.hp = Ja(l.save), l.stamina = mn(l.save), l.exhausted = !1, l.crouch = !1, l.px = L.x - 40, l.py = L.y + 60, l.camada = "superficie", l.pvx = 0, l.pvy = 0, l.knockT = 0, l.camX = l.px, l.camY = l.py;
       for (let s of l.animals) if (s.state === "chase") s.state = "wander";
       l.dirty = !0, Ta.current = "playing", ge(), o("playing"), P(l.horses.some(s => s.state === "tamed" && s.saddleTier > 0) ? "Você acordou no acampamento. Assobia que seu cavalo vem te buscar!" : "Você acordou no acampamento. A fogueira recupera sua vida.", "info");
     }, [ge, P]),
@@ -18687,7 +18830,7 @@ function Ig() {
       let l = X.current;
       bs.resetSave({}).catch(() => {
         return;
-      }), l.save = Id(), l.hp = 120, l.stamina = 120, l.exhausted = !1, l.px = L.x - 60, l.py = L.y + 40, l.camX = l.px, l.camY = l.py, l.bullets = [], l.horses = [], l.mountedId = null, l.biomeId = "floresta_temperada", ks(), missaoVirada(), Bs(!1), c(null), o("menu"), we(s => s + 1), P("Jogo reiniciado. Boa caçada, do zero!", "info");
+      }), l.save = Id(), l.hp = 120, l.stamina = 120, l.exhausted = !1, l.px = L.x - 60, l.py = L.y + 40, l.camada = "superficie", l.camX = l.px, l.camY = l.py, l.bullets = [], l.horses = [], l.mountedId = null, l.biomeId = "floresta_temperada", ks(), missaoVirada(), Bs(!1), c(null), o("menu"), we(s => s + 1), P("Jogo reiniciado. Boa caçada, do zero!", "info");
     }, [ks, P]),
     Ls = le(() => {
       let l = X.current;
@@ -18700,7 +18843,7 @@ function Ig() {
      aparelho: dinheiro, armas, peles, compendio, cavalo e missao nao
      sao compartilhados nem sobrescritos. A pele/cabeca de um animal vai
      so pra quem derrubou (o anfitriao confirma a morte uma unica vez). */
-  let mpVersao = 11,
+  let mpVersao = 12,
     mpColors = ["#ffd76a", "#4aa3e8", "#ff9ec4", "#9be29b", "#c9a0ff", "#ffb04a"],
     mpStateNames = ["wander", "graze", "flee", "chase", "dead"],
     mpSpIndex = new Map(Je.map((sp, idx) => [sp.id, idx])),
@@ -18765,6 +18908,7 @@ function Ig() {
         vy: Math.round(m.myVy),
         aim: +s.aimAngle.toFixed(2),
         facing: +s.facing.toFixed(2),
+        camada: mtAtualizaCamada(s),
         crouch: !!s.crouch,
         mounted: s.mountedId !== null,
         dead: Ta.current === "dead" || s.hp <= 0,
@@ -18795,6 +18939,7 @@ function Ig() {
       if (!st.dailyDone) delete st.dailyDone;
       if (st.hpFrac >= 1) delete st.hpFrac;
       if (!st.horse) delete st.horse;
+      if (st.camada === "superficie") delete st.camada;
       return st;
     },
     mpApplyState = (p, st) => {
@@ -18821,6 +18966,7 @@ function Ig() {
       p.ts = senderTs;
       mpPushSnap(p, senderTs, agora, novoTx, novoTy, p.vx || 0, p.vy || 0, p.aimRaw, p.facingRaw);
       p.crouch = !!st.crouch, p.mounted = !!st.mounted, p.dead = !!st.dead;
+      p.camada = st.camada === "caverna" || st.camada === "vale" ? st.camada : "superficie";
       p.hpFrac = Math.max(0, Math.min(1, num(st.hpFrac, 1))), p.weapon = typeof st.weapon === "string" ? st.weapon : "rifle22";
       p.sprint = !!st.sprint, p.bush = !!st.bush, p.dailyDone = st.dailyDone === !0;
       if (st.horse && typeof st.horse === "object" && at.some(bb => bb.id === st.horse.breed)) {
@@ -18840,9 +18986,12 @@ function Ig() {
       p.lastSeen = Date.now();
     },
     mpThreat = (v, bush, sprint) => {
-      /* O animal reage ao cacador mais perto dele (anfitriao ou convidado). */
+      /* O animal reage ao cacador mais perto dele NA MESMA CAMADA
+         (superficie/caverna/vale): parede de pedra separa tudo. */
       let s = X.current,
-        best = {
+        best = null,
+        bd = 1 / 0;
+      if (mtCamadaAnimal(v) === mtAtualizaCamada(s)) best = {
           id: "local",
           name: mpEnsure().myName,
           x: s.px,
@@ -18852,10 +19001,9 @@ function Ig() {
           sprint: !!sprint,
           bush: !!bush,
           inCamp: Ua(s.px, s.py)
-        },
-        bd = Math.hypot(v.x - s.px, v.y - s.py);
+        }, bd = Math.hypot(v.x - s.px, v.y - s.py);
       if (mpIsHost()) for (let p of mpEnsure().players.values()) {
-        if (p.dead || p.tx === void 0) continue;
+        if (p.dead || p.tx === void 0 || mtCamadaAnimal(v) !== (p.camada || mtCamada(p.tx, p.ty))) continue;
         let d = Math.hypot(v.x - p.tx, v.y - p.ty);
         if (d < bd) bd = d, best = {
           id: p.id,
@@ -18870,11 +19018,12 @@ function Ig() {
           ref: p
         };
       }
-      return best;
+      return best || { id: "none", name: "", x: v.x + 99999, y: v.y, isLocal: !1, crouch: !1, sprint: !1, bush: !1, inCamp: !0, none: !0 };
     },
     mpRemotePositions = () => mpIsHost() ? [...mpEnsure().players.values()].filter(p => p.tx !== void 0).map(p => ({
       x: p.tx,
-      y: p.ty
+      y: p.ty,
+      camada: p.camada || "superficie"
     })) : [],
     mpSendTo = (id, msg) => {
       /* Mensagem importante (pele/confirmacao) vai por DOIS caminhos:
@@ -18961,7 +19110,7 @@ function Ig() {
         y: Math.round(v.y)
       });
     },
-    mpSpawnShotFx = (x, y, aim, weaponId) => {
+    mpSpawnShotFx = (x, y, aim, weaponId, camadaTiro) => {
       let s = X.current,
         w = $d(weaponId);
       for (let z = 0; z < w.pellets; z++) {
@@ -18974,17 +19123,19 @@ function Ig() {
           life: w.range / w.bulletSpeed,
           damage: 0,
           arrow: !!w.arrow,
+          camada: camadaTiro === "caverna" || camadaTiro === "vale" ? camadaTiro : "superficie",
           shotId: -1,
           visual: !0
         });
       }
     },
     mpScare = (x, y, w) => {
-      /* Barulho do tiro de um convidado, aplicado pelo anfitriao. */
-      for (let h of X.current.horses) if (h.state === "wild" && Math.hypot(h.x - x, h.y - y) < w.noise + 160) h.fleeT = Math.max(h.fleeT, 2.6);
+      /* Barulho do tiro de um convidado, aplicado pelo anfitriao.
+         So assusta quem esta na mesma camada de quem atirou. */
+      for (let h of X.current.horses) if (h.state === "wild" && mtCamada(h.x, h.y) === (w.camadaTiro || "superficie") && Math.hypot(h.x - x, h.y - y) < w.noise + 160) h.fleeT = Math.max(h.fleeT, 2.6);
       let s = X.current;
       for (let z of s.animals) {
-        if (z.state === "dead" || z.state === "chase" && !z.herd) continue;
+        if (z.state === "dead" || mtCamadaAnimal(z) !== (w.camadaTiro || "superficie") || z.state === "chase" && !z.herd) continue;
         let q = Math.hypot(z.x - x, z.y - y);
         if (q >= w.noise) continue;
         if (z.alert = Math.max(z.alert, 2.8), z.hp < z.sp.hp && q < 220 && (!z.herd || herdMayCharge(z, x, y))) z.state = "chase", herdAlert(z, !0, x, y);
@@ -19052,6 +19203,7 @@ function Ig() {
             sprint: !!p.sprint,
             bush: !!p.bush,
             dailyDone: !!p.dailyDone,
+            camada: p.camada || "superficie",
             horse: p.horse ? {
               breed: p.horse.breed,
               name: p.horse.name,
@@ -19076,6 +19228,7 @@ function Ig() {
       if (!st.dailyDone) delete st.dailyDone;
       if (st.hpFrac >= 1) delete st.hpFrac;
       if (!st.horse) delete st.horse;
+      if (st.camada === "superficie") delete st.camada;
       st.aim = +(st.aim || 0).toFixed(2), st.facing = +(st.facing || 0).toFixed(2);
       return st;
     },
@@ -19396,14 +19549,15 @@ function Ig() {
         x = perto ? msg.x : p.x,
         y = perto ? msg.y : p.y,
         aim = typeof msg.aim === "number" && isFinite(msg.aim) ? msg.aim : 0;
-      mpScare(x, y, w);
-      mpSpawnShotFx(x, y, aim, w.id);
+      mpScare(x, y, Object.assign({}, w, { camadaTiro: p.camada || "superficie" }));
+      mpSpawnShotFx(x, y, aim, w.id, p.camada);
       mpBroadcast({
         t: "shotFx",
         from: p.id,
         x: Math.round(x),
         y: Math.round(y),
         aim,
+        camada: p.camada || "superficie",
         weapon: w.id
       }, p.id);
     },
@@ -19442,7 +19596,7 @@ function Ig() {
       let refX = p.tx ?? p.x ?? 0, refY = p.ty ?? p.y ?? 0,
         sx = typeof msg.x === "number" && isFinite(msg.x) && Math.hypot(msg.x - refX, msg.y - refY) < 700 ? msg.x : refX,
         sy = sx === msg.x && typeof msg.y === "number" && isFinite(msg.y) ? msg.y : refY;
-      if (Ua(sx, sy)) { rejeita(); return; }
+      if (Ua(sx, sy) || mtCamadaAnimal(a) !== (p.camada || mtCamada(sx, sy))) { rejeita(); return; }
       let now = Date.now(),
         claimKey = typeof msg.claimId === "string" && msg.claimId ? msg.claimId : typeof msg.shotId === "string" ? msg.shotId : "";
       if (claimKey) {
@@ -19626,7 +19780,7 @@ function Ig() {
       else if (msg.t === "hit") mpHostHit(p, msg, !1);
       else if (msg.t === "puzzle") {
         let alvo = msg.act === "cristal" ? MT.cristais.find(c => c.id === msg.id) : msg.act === "comporta" ? MT.comportas.find(c => c.id === msg.id) : msg.act === "altar" ? MT.altar : null;
-        if (alvo && p.tx !== void 0 && Math.hypot(p.tx - alvo.x, p.ty - alvo.y) < 300) interagirMontanha(msg.act, msg.id, p.name);
+        if (alvo && p.tx !== void 0 && p.camada === "caverna" && Math.hypot(p.tx - alvo.x, p.ty - alvo.y) < 300) interagirMontanha(msg.act, msg.id, p.name);
       }
       else if (msg.t === "melee") mpHostHit(p, msg, !0);
       else if (msg.t === "tameHorse" || msg.t === "releaseHorse") {
@@ -19725,7 +19879,7 @@ function Ig() {
           Re(msg.x, msg.y - 30, msg.crit ? `CRÍTICO -${msg.dmg}` : `-${msg.dmg}`, msg.crit ? "#ffb04a" : "#ffe9a8", msg.crit ? 21 : 16), Aa(msg.x, msg.y, "#a93226", 6, 110), I("hit");
         }
       }
-      else if (msg.t === "shotFx") mpSpawnShotFx(msg.x, msg.y, msg.aim, msg.weapon);
+      else if (msg.t === "shotFx") mpSpawnShotFx(msg.x, msg.y, msg.aim, msg.weapon, msg.camada);
       else if (msg.t === "feed") P(msg.text, msg.kind || "info");
       else if (msg.t === "hostLeft") mpHostGone("O anfitrião fechou a sala. Você voltou pro solo — seu progresso tá salvo do mesmo jeito.");
     },
@@ -20988,7 +21142,7 @@ function Ig() {
           m.nextStateAt = agora + 62;
           if (m.conn && m.conn.open) try {
             let st = mpMyState(),
-              sig = [st.x, st.y, st.aim, st.crouch, st.mounted, st.dead, st.hpFrac, st.weapon, st.sprint, st.bush, st.dailyDone, st.horse ? st.horse.x + "," + st.horse.y : ""].join("|");
+              sig = [st.x, st.y, st.aim, st.crouch, st.mounted, st.dead, st.hpFrac, st.weapon, st.sprint, st.bush, st.dailyDone, st.camada, st.horse ? st.horse.x + "," + st.horse.y : ""].join("|");
             /* Parado nao precisa mandar posicao 20x/s: sobra banda
                pras posicoes de quem ta andando (heartbeat 1s). */
             if (sig !== m.lastStateSig || agora - (m.lastStateSentAt || 0) > 1000) {
@@ -21024,7 +21178,7 @@ function Ig() {
       if (agora >= (m.nextStateAt || 0)) {
         m.nextStateAt = agora + 62;
         let msg = mpPlayersMsg(!1),
-          sig = msg.list.map(e => [e.id, e.st.x, e.st.y, e.st.aim, e.st.crouch, e.st.mounted, e.st.dead, e.st.hpFrac, e.st.weapon, e.st.sprint, e.st.bush, e.st.dailyDone, e.st.horse ? e.st.horse.x + "," + e.st.horse.y : ""].join(",")).join("|");
+          sig = msg.list.map(e => [e.id, e.st.x, e.st.y, e.st.aim, e.st.crouch, e.st.mounted, e.st.dead, e.st.hpFrac, e.st.weapon, e.st.sprint, e.st.bush, e.st.dailyDone, e.st.camada, e.st.horse ? e.st.horse.x + "," + e.st.horse.y : ""].join(",")).join("|");
         if (sig !== m.lastPlayersSig || agora - (m.lastPlayersSentAt || 0) > 1000) m.lastPlayersSig = sig, m.lastPlayersSentAt = agora, mpBroadcast(msg);
       }
       if (m.players.size && agora >= (m.nextSnapAt || 0)) m.nextSnapAt = agora + 90, mpBroadcast({
@@ -21043,9 +21197,10 @@ function Ig() {
     mpDrawRemotes = (l, view) => {
       let m = mpEnsure();
       if (m.mode !== "host" && m.mode !== "guest") return;
+      let camadaLocal = mtAtualizaCamada(X.current);
       for (let p of m.players.values()) {
-        if (p.x === void 0 || p.dead || !view(p.x, p.y, 170)) continue;
-        if (p.horse) zs(l, {
+        if (p.x === void 0 || p.dead || !view(p.x, p.y, 170) || (p.camada || "superficie") !== camadaLocal) continue;
+        if (p.horse && (p.mounted || mtCamada(p.horse.x, p.horse.y) === camadaLocal)) zs(l, {
           breed: mo(p.horse.breed),
           name: p.horse.name,
           x: p.horse.x,
@@ -21058,8 +21213,9 @@ function Ig() {
           saddleTier: p.horse.saddle ?? 0,
           state: p.mounted ? "mounted" : "tamed"
         });
-        let altR = mtAlt(p.x, p.y);
-        l.save(), l.translate(p.x, p.y - altR * 30), l.scale(1 + altR * 0.2, 1 + altR * 0.2);
+        let altR = (p.camada || "superficie") === "superficie" ? mtAlt(p.x, p.y) : 0;
+        /* Mesmo chao do boneco local: sem levantar o corpo. */
+        l.save(), l.translate(p.x, p.y), l.scale(1 + altR * 0.1, 1 + altR * 0.1);
         if (p.crouch && !p.mounted) l.scale(0.8, 0.8);
         l.fillStyle = "rgba(0,0,0,0.3)", l.beginPath(), l.ellipse(3, 8, 19, 11, 0, 0, Math.PI * 2), l.fill();
         l.strokeStyle = p.color, l.lineWidth = 2.5, l.beginPath(), l.arc(0, 0, 21, 0, Math.PI * 2), l.stroke();
@@ -21143,7 +21299,7 @@ function Ig() {
     respawnNow: () => cicloRespawn(),
     debugAgeRare: sec => { for (let a of X.current.animals) if (ca[a.sp.rarity] >= 4 && a.state !== "dead") a.rareT = (a.rareT ?? 900) - sec; },
     teleport: (x, y) => {
-      X.current.px = x, X.current.py = y, X.current.camX = x, X.current.camY = y;
+      X.current.px = x, X.current.py = y, X.current.camX = x, X.current.camY = y, X.current.camada = mtCamada(x, y);
     }
   };
 
@@ -21161,7 +21317,7 @@ function Ig() {
         X.current.save = d, X.current.cavAnim = d.cavernaAberta ? 1 : 0, X.current.pedraAnim = d.valeAberto ? 1 : 0, X.current.puzzle = d.valeAberto ? { etapa: 2, cristais: [...MT.ordemCristais], comportas: [...MT.ordemComportas], aberto: !0, agua: 0 } : mtPuzzleNovo(), X.current.hp = Ja(d), X.current.stamina = mn(d), X.current.exhausted = !1, X.current.mountedId = null, X.current.horses = [...X.current.horses.filter(u => u.state === "wild" && ca[u.breed.rarityLabel] < ca["Raro"]), ...d.horses.map(u => Pg(mo(u.breed), u.x, u.y, "tamed", u.name, u.saddleTier))];
         if (d.pos && d.pos.hp > 0 && isFinite(d.pos.x) && isFinite(d.pos.y) && d.pos.playing && Date.now() - d.pos.at < 2 * 60 * 60 * 1000) {
           let R = X.current;
-          [R.px, R.py] = nt(Math.max(60, Math.min(ye - 60, d.pos.x)), Math.max(60, Math.min(ye - 60, d.pos.y)), ys), R.camX = R.px, R.camY = R.py, R.knockT = 0, R.hp = Math.max(1, Math.min(Ja(d), d.pos.hp)), R.biomeId = xs(R.px, R.py).id, c(null), g(null), setEscolha(null), setTroca(null), Ta.current = "playing", o("playing");
+          [R.px, R.py] = nt(Math.max(60, Math.min(ye - 60, d.pos.x)), Math.max(60, Math.min(ye - 60, d.pos.y)), ys), R.camX = R.px, R.camY = R.py, R.knockT = 0, R.camada = d.pos.camada || mtCamada(R.px, R.py), R.hp = Math.max(1, Math.min(Ja(d), d.pos.hp)), R.biomeId = xs(R.px, R.py).id, c(null), g(null), setEscolha(null), setTroca(null), Ta.current = "playing", o("playing");
         }
         missaoVirada(), cavalosSincronizar(), X.current.dirty = !0, ge(), we(x => x + 1);
       }
@@ -21180,7 +21336,7 @@ function Ig() {
            is fresh, so a deliberate return later still sees the menu. */
         let pos = f.pos;
         if (pos && pos.hp > 0 && isFinite(pos.x) && isFinite(pos.y)) {
-          [R.px, R.py] = nt(Math.max(60, Math.min(ye - 60, pos.x)), Math.max(60, Math.min(ye - 60, pos.y)), ys), R.camX = R.px, R.camY = R.py, R.knockT = 0,
+          [R.px, R.py] = nt(Math.max(60, Math.min(ye - 60, pos.x)), Math.max(60, Math.min(ye - 60, pos.y)), ys), R.camX = R.px, R.camY = R.py, R.knockT = 0, R.camada = pos.camada || mtCamada(R.px, R.py),
           R.hp = Math.max(1, Math.min(Ja(f), pos.hp)),
           R.stamina = Math.max(0, Math.min(mn(f), pos.stamina || mn(f))),
           R.biomeId = xs(pos.x, pos.y).id;
@@ -22953,7 +23109,7 @@ function Ig() {
                 style: { pointerEvents: "none" }
               }, `terr-${sp.id}`);
             }),
-            Ca.horses.filter(u => u.state !== "mounted").map(u => h("g", {
+            Ca.horses.filter(u => u.state !== "mounted" && mtCamada(u.x, u.y) === mtAtualizaCamada(Ca)).map(u => h("g", {
               transform: `translate(${u.x * l} ${u.y * l}) scale(${Math.pow(k, -0.34)})`,
               style: { pointerEvents: "none" },
               children: [h("circle", { r: 10.5, fill: u.state === "tamed" ? "#ffd3e4" : "rgba(246,232,196,0.92)", stroke: u.state === "tamed" ? "#d94f8c" : u.breed.rarityLabel === "Mítico" ? "#00b8d4" : u.breed.rarityLabel === "Lendário" ? "#d4a017" : "rgba(90,64,36,0.8)", strokeWidth: 2.2 }, "bg"),
@@ -22989,7 +23145,7 @@ function Ig() {
                 }, "name")]
               }, `icon-${sp.id}`);
             }),
-            Ca.animals.filter(u => u.state !== "dead").map(u => h("circle", {
+            Ca.animals.filter(u => u.state !== "dead" && mtCamadaAnimal(u) === mtAtualizaCamada(Ca)).map(u => h("circle", {
               cx: u.x * l,
               cy: u.y * l,
               r: (ca[u.sp.rarity] >= 4 ? 5.4 : 3.8) * Math.pow(k, -0.3),
@@ -23024,7 +23180,7 @@ function Ig() {
               className: "mapa-camp-label",
               children: "Acampamento"
             }, "camp-label"),
-            ...[...mpEnsure().players.values()].filter(p => p.x !== void 0 && !p.dead).map(p => h("g", {
+            ...[...mpEnsure().players.values()].filter(p => p.x !== void 0 && !p.dead && (p.camada || "superficie") === mtAtualizaCamada(Ca)).map(p => h("g", {
               transform: `translate(${p.x * l} ${p.y * l}) scale(${Math.pow(k, -0.3)})`,
               style: { pointerEvents: "none" },
               children: [h("circle", { r: 9, fill: p.color, stroke: "#f6e8c4", strokeWidth: 2.4 }, "dot"), h("text", { y: -14, textAnchor: "middle", fontSize: 15, fontWeight: "bold", fill: p.color, stroke: "rgba(40,26,12,0.85)", strokeWidth: 3, style: { paintOrder: "stroke" }, children: p.name }, "nm")]
@@ -23973,7 +24129,8 @@ Gd(eb).render(h(Js, {
       ammo: { rifle22: 90 }, mag: { rifle22: 10 }, pelts: [],
       medkits: 1, tonics: 0, upgrades: {},
       stats: { kills: 0, deaths: 0, earned: 0, bySpecies: {}, tamed: 0 }, muted: false, visits: {},
-      saddles: {}, horses: [], tamedBreeds: [], daily: null, pos: null, cavaloCiclo: {}, playerName: ""
+      saddles: {}, horses: [], tamedBreeds: [], daily: null, pos: null, cavaloCiclo: {}, playerName: "",
+      cavernaAberta: false, valeAberto: false, avisoCachoeira: false
     };
   }
   var WEAPON_IDS = ["rifle22", "arco", "pistola", "espingarda", "arco_composto", "rifle308", "precisao"];
@@ -24113,11 +24270,15 @@ Gd(eb).render(h(Js, {
         y: clampInt(raw.pos.y, 60, Math.max(120, base.world - 60), 0),
         hp: clampInt(raw.pos.hp, 0, 9999, 0),
         stamina: clampInt(raw.pos.stamina, 0, 9999, 0),
+        camada: raw.pos.camada === "caverna" || raw.pos.camada === "vale" || raw.pos.camada === "superficie" ? raw.pos.camada : null,
         playing: raw.pos.playing === true,
         at: clampInt(raw.pos.at, 0, 9999999999999, 0)
       };
     }
     base.playerName = typeof raw.playerName === "string" ? raw.playerName.slice(0, 16) : "";
+    base.cavernaAberta = raw.cavernaAberta === true;
+    base.valeAberto = raw.valeAberto === true;
+    base.avisoCachoeira = raw.avisoCachoeira === true;
     return base;
   }
 
