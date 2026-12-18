@@ -37,6 +37,22 @@ html,body{background:#241a10}
    inverter loja/cutscene/mapa (era o "tudo verde" ao abrir loja). */
 [data-generated-space-root] *,[data-generated-space-root] *::before,[data-generated-space-root] *::after{forced-color-adjust:none;color-scheme:only light}
 [data-generated-space-root] canvas{filter:none !important}
+/* Lojas/cutscene com paleta propria travada: mesmo se o aparelho
+   estiver em modo escuro (ou o navegador tentar escurecer a pagina),
+   o painel continua pergaminho claro com texto marrom escuro e a
+   caixa de dialogo continua creme com texto escuro. Cores solidas,
+   sem branco translucido, pra nenhum algoritmo de escurecimento
+   deixar texto escuro sobre fundo escuro. */
+.caca-loja-painel{background:#f3e7cf !important;color:#2e2118 !important}
+.caca-loja-painel [class*="bg-white/40"],.caca-loja-painel [class*="bg-white/55"],.caca-loja-painel [class*="bg-white/70"],.caca-loja-painel [class*="bg-white/80"]{background-color:#fffaf0 !important}
+.caca-dialogo-caixa{background:#fff8ea !important;color:#2e2118 !important;border-color:#3d2a18 !important}
+.caca-dialogo-texto{color:#2e2118 !important}
+@media (prefers-color-scheme:dark){
+  .caca-loja-painel{background:#f3e7cf !important;color:#2e2118 !important}
+  .caca-loja-painel [class*="bg-white/40"],.caca-loja-painel [class*="bg-white/55"],.caca-loja-painel [class*="bg-white/70"],.caca-loja-painel [class*="bg-white/80"]{background-color:#fffaf0 !important}
+  .caca-dialogo-caixa{background:#fff8ea !important;color:#2e2118 !important}
+  .caca-dialogo-texto{color:#2e2118 !important}
+}
 #cacaSaveBtn{
   position:fixed; z-index:35; right:14px;
   top:calc(188px + env(safe-area-inset-top,0px));
@@ -16329,7 +16345,7 @@ function Ig() {
     }, []),
     Zn = le(l => {
       let s = X.current, bld = l === "shop" ? Yl : l === "sell" ? Vl : Gl;
-      if (!Ua(s.px, s.py) || Math.hypot(s.px - bld.x, s.py - bld.y) > 210) {
+      if (!Ua(s.px, s.py, 70) || Math.hypot(s.px - bld.x, s.py - bld.y) > 245) {
         P("Só dá pra comprar e vender dentro da cabana, no acampamento. Chega perto da loja e entra!", "bad"), c(null);
         return;
       }
@@ -16382,7 +16398,11 @@ function Ig() {
         if (f % 3 === 0 && b && b !== " ") I(s.who === "seller" ? af[l.kind].blip : "blipHunter");
         if (f >= s.text.length) window.clearInterval(u);
       }, 17);
-    return () => window.clearInterval(u);
+    /* Rede de seguranca: se o navegador segurar o intervalo (aba em
+       segundo plano, economia de bateria), a fala inteira aparece
+       mesmo assim -- dialogo nunca fica invisivel/travado. */
+    let w = window.setTimeout(() => { if (go.current < s.text.length) E(s.text.length); }, s.text.length * 17 + 900);
+    return () => { window.clearInterval(u); window.clearTimeout(w); };
   }, [d, I]);
   let herdAlert = le((l, shot, tx, ty) => {
       /* Bando assustado nao vem pra cima: cada um corre pra longe do
@@ -18628,9 +18648,11 @@ function Ig() {
         u = l.width,
         b = u / ye,
         camadaMini = mtAtualizaCamada(f);
-      let valeAbertoMini = estadoMontanha().valeAberto;
-      if (!df.bg || df.bg.width !== u || df.bgVale !== valeAbertoMini) {
-        df.bgVale = valeAbertoMini;
+      /* Minimapa da superficie nao mostra o vale nem os animais dele;
+         o vale so entra no desenho quando o jogador ta dentro dele. */
+      let mostraValeMini = camadaMini === "vale";
+      if (!df.bg || df.bg.width !== u || df.bgVale !== mostraValeMini) {
+        df.bgVale = mostraValeMini;
         let bg = document.createElement("canvas");
         bg.width = u, bg.height = u;
         let g = bg.getContext("2d");
@@ -18651,7 +18673,7 @@ function Ig() {
         }), g.stroke();
         g.fillStyle = "#4689b0";
         for (let _ of Ts) g.beginPath(), g.ellipse(_.x * b, _.y * b, _.rx * b, _.ry * b, 0, 0, Math.PI * 2), g.fill();
-        if (valeAbertoMini) {
+        if (mostraValeMini) {
           g.fillStyle = "rgba(74,122,92,0.9)", g.beginPath(), g.ellipse(MT.vale.x * b, MT.vale.y * b, MT.vale.rx * b, MT.vale.ry * b, 0, 0, Math.PI * 2), g.fill();
           g.fillStyle = "#fff8ea", g.font = `bold ${Math.max(7, u * 0.055)}px system-ui, sans-serif`, g.textAlign = "center", g.fillText("Vale", MT.vale.x * b, MT.vale.y * b - MT.vale.ry * b + 10);
         }
@@ -21719,9 +21741,9 @@ function Ig() {
       className: "absolute inset-0 z-30 flex items-end justify-center p-0 sm:items-center sm:p-4",
       role: "dialog",
       "aria-label": l,
-      style: { background: "rgba(24,16,8,0.72)", colorScheme: "only light", filter: "none" },
+      style: { background: "rgba(20,12,6,0.92)", colorScheme: "only light", filter: "none" },
       children: A("div", {
-        className: "flex max-h-[94%] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl shadow-2xl sm:rounded-3xl",
+        className: "caca-loja-painel flex max-h-[94%] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl shadow-2xl sm:rounded-3xl",
         style: { background: "#f3e7cf", color: "#2e2118", colorScheme: "only light", filter: "none" },
         children: [A("div", {
           className: "flex items-start justify-between gap-3 bg-[#3d2a18] px-4 py-3 text-[#f3e7cf] sm:px-5",
@@ -21743,7 +21765,8 @@ function Ig() {
               type: "button",
               "aria-label": "Fechar painel",
               onClick: () => c(null),
-              className: "flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-lg font-bold text-white active:bg-white/30",
+              className: "flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-lg font-bold text-white active:bg-white/30",
+              style: { minWidth: 44, minHeight: 44 },
               children: "✕"
             })]
           })]
@@ -22719,7 +22742,12 @@ function Ig() {
          Arrastar move, pinca / roda / botoes dao zoom, tocar num icone
          mostra o animal e tocar num bioma lista os animais dele. */
       let l = 1000 / ye,
-        s = ee ?? xs(Ca.px, Ca.py).id,
+        /* Vale Escondido so existe no mapa pra quem ta DENTRO dele:
+           fora do vale, nem a area, nem o nome, nem os animais dele
+           aparecem no mapa normal. */
+        noValeMapa = mtAtualizaCamada(Ca) === "vale",
+        s0 = ee ?? (noValeMapa ? "vale" : xs(Ca.px, Ca.py).id),
+        s = s0 === "vale" && !noValeMapa ? xs(Ca.px, Ca.py).id : s0,
         f = Je.filter(u => u.biome === s).sort((u, b) => ca[u.rarity] - ca[b.rarity] || u.name.localeCompare(b.name)),
         boxW = mapaSize.w || 390,
         boxH = mapaSize.h || 560,
@@ -23061,7 +23089,7 @@ function Ig() {
           eye(hx + 2.2, hy - 1.6, 1.5);
           return els;
         },
-        selSp = mapaSel ? Je.find(u => u.id === mapaSel) : null,
+        selSp = mapaSel ? Je.find(u => u.id === mapaSel && (u.biome !== "vale" || noValeMapa)) ?? null : null,
         shortName = sp => sp.name.split(/[,(]/)[0].trim(),
         iconScale = sp => (0.8 + sp.size * 0.011) * Math.pow(k, -0.34),
         scaleMeters = [1000, 500, 200, 100, 50].find(m => m * 10 * boxW * k / ye <= 150) ?? 50,
@@ -23094,7 +23122,7 @@ function Ig() {
             })]
           }), h("p", {
             className: "mapa-subtitle",
-            children: `Quase 2 km de ponta a ponta: 9 biomas enormes · o desenho de cada um dos ${Je.length} animais fica na área onde ele aparece. Arrasta e dá zoom pra ler os nomes.`
+            children: `Quase 2 km de ponta a ponta: 9 biomas enormes · o desenho de cada um dos ${Je.filter(sp => sp.biome !== "vale" || noValeMapa).length} animais fica na área onde ele aparece. Arrasta e dá zoom pra ler os nomes.`
           }), h("div", { className: "mapa-rule mt-1.5", "aria-hidden": "true" })]
         }), A("div", {
           ref: mapaBoxRef,
@@ -23188,7 +23216,7 @@ function Ig() {
                 children: lines.map((ln, li) => h("tspan", { x: cx, dy: li === 0 ? 0 : fs * 1.12, children: ln }, li))
               }, `label-${u.id}`);
             }),
-            Je.filter(sp => sp.biome !== "vale" || ae.valeAberto).map(sp => {
+            Je.filter(sp => sp.biome !== "vale" || noValeMapa).map(sp => {
               let p = iconPos[sp.id],
                 terr = p.terr;
               return h("circle", {
@@ -23210,7 +23238,7 @@ function Ig() {
               h("path", { d: "M-5.4 4.6 Q-6.4 -3.4 0 -5.4 Q6.4 -3.4 5.4 4.6 L2.6 4.6 Q3.4 -1.4 0 -2.4 Q-3.4 -1.4 -2.6 4.6 Z", fill: u.state === "tamed" ? "#d94f8c" : "#6b4e2e" }, "shoe"),
               h("title", { children: u.state === "tamed" ? `Seu cavalo ${u.name} (${u.breed.name}, ${u.breed.rarityLabel})` : `${u.breed.name} selvagem (${u.breed.rarityLabel}) — único exemplar, em ${pa(u.breed.biome).name.toLowerCase()}` }, "t")]
             }, `horse-${u.id}`)),
-            Je.filter(sp => sp.biome !== "vale" || ae.valeAberto).map(sp => {
+            Je.filter(sp => sp.biome !== "vale" || noValeMapa).map(sp => {
               let p = iconPos[sp.id],
                 sc = iconScale(sp),
                 hunted = (ae.stats.bySpecies[sp.id] ?? 0) > 0,
@@ -23225,7 +23253,7 @@ function Ig() {
                   oe(sp.biome);
                   setMapaSel(sp.id);
                 },
-                children: [h("title", { children: `${sp.name} · ${sp.rarity} · aparece no ${pa(sp.biome).name.toLowerCase()}, ${_v(sp)}` }, "t"),
+                children: [h("title", { children: `${sp.name} · ${sp.rarity} · aparece no ${nomeBioma(sp.biome).toLowerCase()}, ${_v(sp)}` }, "t"),
                 selected && h("circle", { r: 27 * sc, fill: "none", stroke: "#43301b", strokeWidth: 2.6 / Math.sqrt(k), strokeDasharray: "4 4" }, "sel"),
                 h("circle", { r: 21.5 * sc, fill: "rgba(248,238,210,0.94)", stroke: fo(sp), strokeWidth: (ca[sp.rarity] >= 4 ? 4.4 : 3.2) * Math.pow(k, -0.2) }, "ring"),
                 h("g", { transform: `translate(0 ${1.5 * sc}) scale(${sc * 0.82})`, children: mapaIconRef.current && mapaIconRef.current[sp.id] ? mapaIconRef.current[sp.id] : (mapaIconRef.current || (mapaIconRef.current = {}), mapaIconRef.current[sp.id] = drawAnimal(sp)) }, "art"),
@@ -23248,8 +23276,8 @@ function Ig() {
               strokeWidth: u.state === "chase" ? 2.6 : 1.3,
               style: { pointerEvents: "none" }
             }, `live-${u.id}`)),
-            ae.valeAberto && h("g", { style: { pointerEvents: "none" }, children: [
-              h("ellipse", { cx: MT.vale.x * l, cy: MT.vale.y * l, rx: MT.vale.rx * l, ry: MT.vale.ry * l, fill: "rgba(74,122,92,0.35)", stroke: "rgba(46,90,64,0.8)", strokeWidth: 2, strokeDasharray: "7 6" }, "vale-area"),
+            noValeMapa && h("g", { className: "cursor-pointer", onClick: () => { if (!movedFar()) { oe("vale"); setMapaSel(null); } }, children: [
+              h("ellipse", { cx: MT.vale.x * l, cy: MT.vale.y * l, rx: MT.vale.rx * l, ry: MT.vale.ry * l, fill: "rgba(74,122,92,0.35)", stroke: "rgba(46,90,64,0.8)", strokeWidth: 2, strokeDasharray: "7 6", children: h("title", { children: "Ver animais do Vale Escondido" }) }, "vale-area"),
               h("text", { x: MT.vale.x * l, y: (MT.vale.y - MT.vale.ry + 150) * l, textAnchor: "middle", fontSize: 25 / Math.sqrt(k), className: "mapa-biome-label", children: "VALE ESCONDIDO" }, "vale-label")
             ] }, "vale"),
             h("g", { style: { pointerEvents: "none" }, children: [
@@ -23324,7 +23352,7 @@ function Ig() {
             }, u)), h("span", { children: "✓ já caçado" }, "lg1"), h("span", { children: "★ acampamento" }, "lg2"), h("span", { children: "▲ você" }, "lg3")]
           }), selSp ? A("div", {
             className: "mapa-panel",
-            "aria-label": `${selSp.name}, ${selSp.rarity}, aparece no ${pa(selSp.biome).name.toLowerCase()}`,
+            "aria-label": `${selSp.name}, ${selSp.rarity}, aparece no ${nomeBioma(selSp.biome).toLowerCase()}`,
             children: [A("div", {
               className: "flex items-start justify-between gap-2",
               children: [A("div", {
@@ -23334,7 +23362,7 @@ function Ig() {
                   children: [selSp.name, " ", h("span", { className: "mapa-rarity", style: { background: fo(selSp) }, children: selSp.rarity })]
                 }), h("p", {
                   style: { fontSize: 14.5, color: "#5d4630", lineHeight: 1.35 },
-                  children: `Aparece no ${pa(selSp.biome).name.toLowerCase()}, ${_v(selSp)}. ${(ae.stats.bySpecies[selSp.id] ?? 0) > 0 ? `Você já caçou ${ae.stats.bySpecies[selSp.id]}× ✓` : "Você ainda não caçou esse."} Você tá na ${B.biomeName.toLowerCase()}.`
+                  children: `Aparece no ${nomeBioma(selSp.biome).toLowerCase()}, ${_v(selSp)}. ${(ae.stats.bySpecies[selSp.id] ?? 0) > 0 ? `Você já caçou ${ae.stats.bySpecies[selSp.id]}× ✓` : "Você ainda não caçou esse."} Você tá na ${B.biomeName.toLowerCase()}.`
                 })]
               }), A("div", {
                 className: "flex gap-2",
@@ -23354,10 +23382,10 @@ function Ig() {
             })]
           }) : A("div", {
             className: "mapa-panel",
-            "aria-label": `Animais que aparecem na ${pa(s).name}`,
+            "aria-label": `Animais que aparecem em ${nomeBioma(s)}`,
             children: [h("p", {
               style: { textAlign: "center", fontSize: 15.5, fontWeight: 800, color: "#43301b", marginBottom: 5 },
-              children: `${pa(s).name} — ${f.length} animais aparecem aqui · toca num nome ou desenho`
+              children: `${nomeBioma(s)} — ${f.length} animais aparecem aqui · toca num nome ou desenho`
             }), h("div", {
               className: "flex flex-wrap justify-center gap-1.5 overflow-y-auto",
               style: { maxHeight: 74 },
@@ -23415,16 +23443,19 @@ function Ig() {
             type: "button",
             onClick: () => bo(!0),
             "aria-label": cland ? "Sair da conversa com o caçador clandestino" : `Sair da ${l.role} sem comprar nada`,
-            className: "rounded-full bg-black/50 px-4 py-2 text-sm font-extrabold text-[#f3e7cf] active:bg-black/75",
+            className: "rounded-full px-4 py-2 text-sm font-extrabold active:bg-black/75",
+            style: { background: "rgba(0,0,0,0.55)", color: "#f3e7cf", minHeight: 44 },
             children: "← Sair"
           }), h("span", {
-            className: "rounded-full bg-black/50 px-4 py-2 font-serif text-sm font-bold text-[#e8c98a] sm:text-base",
+            className: "rounded-full px-4 py-2 font-serif text-sm font-bold sm:text-base",
+            style: { background: "rgba(0,0,0,0.55)", color: "#e8c98a" },
             children: l.role
           }), h("button", {
             type: "button",
             onClick: () => bo(!1),
             "aria-label": cland ? "Pular a conversa com o caçador clandestino" : `Pular a conversa com ${l.name} e ir direto pra loja`,
-            className: "rounded-full bg-black/50 px-4 py-2 text-sm font-extrabold text-[#f3e7cf] active:bg-black/75",
+            className: "rounded-full px-4 py-2 text-sm font-extrabold active:bg-black/75",
+            style: { background: "rgba(0,0,0,0.55)", color: "#f3e7cf", minHeight: 44 },
             children: "Pular ⏩"
           })]
         }), A("div", {
@@ -23433,17 +23464,24 @@ function Ig() {
           children: [h(Zv, {
             kind: d.kind
           }), h("div", {
-            className: `absolute bottom-[13%] left-1/2 aspect-[220/244] h-[86%] max-h-[430px] -translate-x-[38%] sm:-translate-x-1/2 ${f && u ? "anim-cut-talk" : "anim-cut-bob"}${smoke ? " missao-sumindo" : ""}`,
-            children: h(Gv, {
-              kind: d.kind,
-              talking: f && u
+            className: `absolute bottom-[13%] left-1/2 aspect-[220/244] h-[86%] max-h-[430px]${smoke ? " missao-sumindo" : ""}`,
+            style: { maxWidth: "96vw", transform: "translateX(-50%)" },
+            children: h("div", {
+              className: `h-full w-full ${f && u ? "anim-cut-talk" : "anim-cut-bob"}`,
+              children: h(Gv, {
+                kind: d.kind,
+                talking: f && u
+              })
             })
           }), h("div", {
-            className: `absolute bottom-[9%] left-[4%] aspect-[160/204] h-[52%] max-h-[260px] sm:left-[14%] ${!f && u ? "anim-cut-talk" : "anim-cut-bob"}`,
-            style: {
-              animationDelay: "0.7s"
-            },
-            children: h(Xv, {})
+            className: "absolute bottom-[9%] left-[4%] aspect-[160/204] h-[52%] max-h-[260px] sm:left-[14%]",
+            children: h("div", {
+              className: `h-full w-full ${!f && u ? "anim-cut-talk" : "anim-cut-bob"}`,
+              style: {
+                animationDelay: "0.7s"
+              },
+              children: h(Xv, {})
+            })
           }), smoke && A("div", {
             className: "missao-fumaca",
             "aria-hidden": "true",
@@ -23473,7 +23511,8 @@ function Ig() {
         }), h("div", {
           className: "relative z-10 shrink-0 px-3 pb-4 pb-safe sm:px-5 sm:pb-6",
           children: A("div", {
-            className: "anim-cut-rise relative mx-auto w-full max-w-2xl cursor-pointer rounded-3xl border-4 border-[#3d2a18] bg-[#fff8ea] px-4 pb-3 pt-5 text-[#2e2118] shadow-2xl sm:px-6",
+            className: "caca-dialogo-caixa anim-cut-rise relative mx-auto w-full max-w-2xl cursor-pointer rounded-3xl border-4 px-4 pb-3 pt-5 shadow-2xl sm:px-6",
+            style: { background: "#fff8ea", color: "#2e2118", borderColor: "#3d2a18", colorScheme: "only light", filter: "none" },
             onClick: Pl,
             children: [h("span", {
               className: `absolute -top-3.5 left-4 rounded-full px-3.5 py-1 text-sm font-extrabold text-white shadow ${f ? "" : "bg-[#1d3a24]"}`,
@@ -23482,7 +23521,8 @@ function Ig() {
               } : void 0,
               children: f ? `${l.name} · ${l.role}` : "Você"
             }), A("p", {
-              className: "min-h-[3.4rem] text-base font-semibold leading-snug sm:min-h-[3.8rem] sm:text-lg",
+              className: "caca-dialogo-texto min-h-[3.4rem] text-base font-semibold leading-snug sm:min-h-[3.8rem] sm:text-lg",
+              style: { color: "#2e2118" },
               "aria-live": "polite",
               children: [s.text.slice(0, x), u && h("span", {
                 className: "animate-pulse",
@@ -23503,7 +23543,8 @@ function Ig() {
                   y.stopPropagation(), Pl();
                 },
                 "aria-label": u ? "Mostrar a fala inteira" : b ? d.enterLabel || l.enterLabel : "Continuar a conversa",
-                className: "rounded-full bg-[#e8a33d] px-5 py-2.5 text-sm font-extrabold text-[#3d2a18] shadow active:bg-[#d18f2a] sm:text-base",
+                className: "rounded-full px-5 py-2.5 text-sm font-extrabold shadow active:bg-[#d18f2a] sm:text-base",
+                style: { background: "#e8a33d", color: "#3d2a18", minHeight: 44 },
                 children: [u ? "Continuar ▸" : b ? `${d.enterLabel || l.enterLabel} ▸` : "Continuar ▸", !u && h("span", {
                   className: "anim-cut-nudge ml-1 inline-block",
                   "aria-hidden": "true",
